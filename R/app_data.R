@@ -31,9 +31,13 @@ build_app_data <- function(skolobory = load_data("skolobory"), uchazeci = load_d
               ma_skolni_zkousku = any(skolni_zkouska %in% TRUE), ma_prospech = any(prospech_max_body > 0, na.rm = TRUE),
               ma_souteze = any(souteze_max_body > 0, na.rm = TRUE) | any(is.na(souteze_max_body) & !is.na(souteze_popis)),
               ma_jine = any(jine_max_body > 0, na.rm = TRUE),
+              # body ve škále školy (medián přes zaměření) pro přepočet bonusů na body testu v záložce Moje šance
+              k_max = median(max_body_celkem, na.rm = TRUE), k_jpz = median(jpz_max_body, na.rm = TRUE),
+              k_prospech = median(prospech_max_body, na.rm = TRUE), k_souteze = median(souteze_max_body, na.rm = TRUE),
+              souteze_bez_stropu = any(is.na(souteze_max_body) & !is.na(souteze_popis)),
               # cizí jazyk ve školní zkoušce nebo jako bodované kritérium (certifikáty); odhad z textu popisu
               ma_jazykovy_test = any(grepl(RE_CIZI_JAZYK, paste(skolni_zkouska_popis, jine_popis), ignore.case = TRUE)), ruzne_vahy_cj_ma = any(jpz_cj_max != jpz_ma_max, na.rm = TRUE), .groups = "drop") %>%
-    mutate(jen_jpz = !is.na(vaha_jpz) & vaha_jpz >= 99.5, vaha_jpz = ifelse(is.finite(vaha_jpz), vaha_jpz, NA_real_))
+    mutate(jen_jpz = !is.na(vaha_jpz) & vaha_jpz >= 99.5, across(c(vaha_jpz, k_max, k_jpz, k_prospech, k_souteze), ~ifelse(is.finite(.x), .x, NA_real_)))
   obory <- obory %>% left_join(kr, by = c("skid", "kkov")) %>% mutate(ma_kriteria = !is.na(kriteria_rok))
 
   zamereni <- prehled_skol(so) %>% mutate(klic = paste(redizo, kraj, kkov))

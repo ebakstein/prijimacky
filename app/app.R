@@ -38,12 +38,18 @@ na_body <- function(pct, rok, test) { p <- prevod[prevod$rok == rok & prevod$tes
 
 ui <- page_navbar(
   title = "Přijímačky na střední školy", id = "nav", theme = bs_theme(version = 5, bootswatch = "flatly"), fillable = FALSE,
-  sidebar = sidebar(width = 310, title = "Výběr",
+  header = tags$head(tags$style(HTML("
+    table.dataTable thead th { cursor: pointer; }
+    table.dataTable thead > tr > th.sorting:before, table.dataTable thead > tr > th.sorting:after { opacity: .45 !important; }
+    table.dataTable thead > tr > th.sorting_asc:before, table.dataTable thead > tr > th.sorting_desc:after { opacity: 1 !important; color: #257de0; }
+    .selectize-control.plugin-remove_button .item .remove { font-size: 1.15em; font-weight: bold; padding: 0 7px; }"))),
+  sidebar = sidebar(width = 310, title = "Výběr", open = list(desktop = "open", mobile = "always-above"),
     div(strong("Kraj"), span(class = "text-muted small", " – klikněte do mapy nebo vyberte; nic = celá ČR")),
     plotOutput("mapa", height = 150, click = "mapa_click"),
-    selectizeInput("kraje", NULL, choices = KRAJE_CH, selected = "CZ010", multiple = TRUE, options = list(placeholder = "celá ČR")),
+    selectizeInput("kraje", NULL, choices = KRAJE_CH, selected = "CZ010", multiple = TRUE, options = list(placeholder = "celá ČR", plugins = list("remove_button"))),
     actionLink("cela_cr", "Celá ČR"),
-    selectizeInput("typy", "Typ školy / oboru", choices = TYPY, selected = "GY8", multiple = TRUE),
+    selectizeInput("typy", "Typ školy / oboru", choices = TYPY, selected = "GY4", multiple = TRUE, options = list(plugins = list("remove_button"), placeholder = "vyberte typ")),
+    p(class = "text-muted small mt-n2", "Položku zrušíte křížkem u jejího názvu."),
     checkboxGroupInput("zriz", "Zřizovatel", choices = c("veřejné/státní", "soukromé", "církevní"), selected = c("veřejné/státní", "soukromé", "církevní")),
     p(class = "text-muted small", "Výběr platí pro záložky Přehled škol, Moje šance a Demografie.")),
 
@@ -55,8 +61,9 @@ ui <- page_navbar(
       sliderInput("topn", "Počet škol v grafu", min = 10, max = 80, value = 30, step = 5)),
     checkboxGroupInput("krit", "Kritéria školy (jen školy, u kterých kritéria známe)", choices = KRIT_FILTRY, inline = TRUE),
     uiOutput("prehled_info"),
-    card(card_header("Kdo se dostal: průměr (plný bod) a minimum (prázdný bod) výsledku ČJ + MA mezi přijatými"), uiOutput("prehled_graf_ui")),
-    card(card_header("Tabulka – kliknutím na řádek otevřete detail školy"), div(DTOutput("prehled_tab")))),
+    card(card_header("Kdo se dostal: průměr (plný bod) a minimum (prázdný bod) výsledku ČJ + MA mezi přijatými"), div(style = "overflow-x: auto", div(style = "min-width: 760px", uiOutput("prehled_graf_ui"))),
+         p(class = "text-muted small d-sm-none mb-0", "Graf je širší než displej – posouvejte do strany.")),
+    card(card_header("Tabulka – kliknutím na záhlaví sloupce seřadíte (druhé kliknutí obrátí pořadí), kliknutím na řádek otevřete detail školy"), div(DTOutput("prehled_tab")))),
 
   nav_panel("Detail školy", value = "detail",
     layout_columns(col_widths = c(6, 4, 2),
@@ -84,11 +91,18 @@ ui <- page_navbar(
       numericInput("b_ma", "Body z matematiky (0–50)", value = 35, min = 0, max = 50, step = 1),
       selectInput("b_rok", "Obtížnost testu jako v roce", choices = rev(ROKY), selected = ROK),
       uiOutput("sance_prevod")),
+    layout_columns(col_widths = c(4, 4, 4),
+      checkboxInput("m_vyzn", "Mám vyznamenání (průměr zhruba do 1,5)", value = TRUE),
+      selectInput("m_sout", "Olympiády a soutěže", choices = c("žádné umístění" = "0", "umístění v okresním/obvodním kole" = "0.5", "víc umístění nebo krajské kolo" = "1")),
+      checkboxInput("m_aj", "Jsem dobrý v angličtině (nebo jiném cizím jazyce)", value = FALSE)),
     div(class = "alert alert-warning small",
         strong("Jak to číst: "), "šance je odhad z let ", paste(range(ROKY), collapse = "–"), ": jak dopadly přihlášky uchazečů s podobným percentilem na danou školu ",
-        "(bez těch, které vzala škola s vyšší prioritou). Nezohledňuje vysvědčení, školní zkoušky ani body za soutěže – u škol, které je započítávají, berte číslo jen orientačně. ",
-        "Zájem o školy se meziročně mění, takže ani vysoké číslo není jistota."),
-    card(card_header("Školy podle šance na přijetí – kliknutím na řádek otevřete detail"), div(DTOutput("sance_tab")))),
+        "(bez těch, které vzala škola s vyšší prioritou). ",
+        "Sloupec „Šance jen z testu“ nezná vysvědčení, školní zkoušky ani soutěže. Sloupec „Šance s bonusy“ ji u škol se známými kritérii posouvá: ",
+        "body školy za soutěže se přepočtou na body testu a přičtou (poloviční při okresním kole, plné při krajském); bez vyznamenání se odečte polovina bodů, ",
+        "které škola dává za vysvědčení (předpoklad: většina soupeřů vyznamenání má, takže samo o sobě výhodu nedává). Angličtina se nepřepočítává, jen se vypíše, kde se hodí. ",
+        "Je to hrubý odhad, ne výpočet podle pravidel školy; zájem o školy se navíc meziročně mění, takže ani vysoké číslo není jistota."),
+    card(card_header("Školy podle šance na přijetí – kliknutím na záhlaví sloupce seřadíte (druhé kliknutí obrátí pořadí), kliknutím na řádek otevřete detail"), div(DTOutput("sance_tab")))),
 
   nav_panel("Demografie", value = "demografie",
     p("Kolik dětí je v ročníku, ze kterého se jde na přijímačky: 5. třída → osmiletá gymnázia, 7. třída → šestiletá, 9. třída → čtyřleté obory. ",
@@ -110,9 +124,22 @@ ui <- page_navbar(
       tags$ul(
         tags$li(strong("Body"), " – součet bodů z testu z češtiny a matematiky (každý 0–50, dohromady 0–100). Obtížnost testů se mezi roky liší, proto je vedle bodů i percentil."),
         tags$li(strong("Percentil"), " – kolik procent uchazečů se stejným testem dopadlo hůř."),
-        tags$li(strong("Minimum přijatých"), " – nejnižší výsledek testu mezi přijatými. Není to bodová hranice školy: školy mohou započítat vysvědčení, vlastní zkoušku, soutěže apod."),
+        tags$li(strong("Minimum přijatých"), " – nejnižší výsledek testu mezi přijatými. ", strong("Není to hranice a nic nezaručuje: "),
+                "uchazeč s nejnižším výsledkem testu se mohl dostat díky bodům za olympiády, vysvědčení nebo školní zkoušku, a naopak lidé s lepším testem se dostat nemuseli. ",
+                "Minimum navíc stojí na jediném člověku, takže mezi roky skáče; spolehlivější je průměr přijatých a křivka šance v detailu školy."),
         tags$li(strong("1. priority na místo"), " – kolik uchazečů dalo školu na první místo, v přepočtu na jedno místo. Lepší míra zájmu než počet přihlášek, protože každý uchazeč podává až tři."),
         tags$li(strong("Zaměření"), " jsou v přehledu sloučena do oboru; rozpis je v detailu školy.")),
+      h4("Na co si dát pozor"),
+      tags$ul(
+        tags$li("Loňský výsledek není předpověď. Zájem o jednotlivé školy se meziročně mění typicky o 15–25 % prvních priorit a mění se i počet dětí v ročníku (záložka Demografie)."),
+        tags$li("Body nejsou mezi roky srovnatelné, protože testy jsou různě těžké (70 bodů bylo u osmiletých gymnázií v roce 2024 na 72. percentilu, v roce 2025 na 87.). Pro srovnání let používejte percentil."),
+        tags$li("Počet přihlášek není počet uchazečů: každý podává až tři přihlášky (pět s obory s talentovou zkouškou). „Přijat jinde na vyšší prioritu“ neznamená, že by ho škola nevzala."),
+        tags$li("Odhad šance vychází jen z výsledku testu. U škol s vlastní zkouškou, body za vysvědčení nebo soutěže je méně přesný; posun „s bonusy“ je hrubý přepočet, ne pravidla školy."),
+        tags$li("U malých oborů (desítky přihlášek) jsou všechna čísla nejistá; kde je dat málo, odhad šance chybí."),
+        tags$li("Kritéria škol známe jen pro Prahu a rok 2026 a jde o strojový přepis dokumentů. Kritéria na rok 2027 školy zveřejňují do konce ledna 2027 a mohou se lišit."),
+        tags$li("Kapacity jsou z roku ", ROK, "; počty míst pro další rok se mohou změnit."),
+        tags$li("V datech uchazečů za rok 2026 jsou jako přijatí vedeni i ti, kdo se místa vzdali, takže se počty přijatých mírně liší od tabulek škol."),
+        tags$li("Škola s pracovišti ve více krajích pod jedním identifikátorem (PORG) nemá rozdělení uchazečů ani odhad šance.")),
       p(class = "text-muted", "Data připravena: ", format(meta$postaveno, "%d. %m. %Y"), "."))))
 
 server <- function(input, output, session) {
@@ -160,7 +187,8 @@ server <- function(input, output, session) {
   output$prehled_graf_ui <- renderUI(plotOutput("prehled_graf", height = max(260, 110 + 24 * n_distinct(graf_data()$klic))))
   output$prehled_graf <- renderPlot({
     d <- graf_data(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádná data."))
-    ggplot(d, aes(y = reorder(lab, ord), colour = factor(rok))) +
+    zkrat <- function(x) ifelse(nchar(x) > 46, paste0(substr(x, 1, 45), "…"), x)
+    ggplot(d, aes(y = reorder(lab, ord), colour = factor(rok))) + scale_y_discrete(labels = zkrat) +
       geom_linerange(aes(xmin = x_min, xmax = x_prum), position = position_dodge(width = 0.7), linewidth = 0.5, alpha = 0.6, na.rm = TRUE) +
       geom_point(aes(x = x_prum), position = position_dodge(width = 0.7), size = 2.6, na.rm = TRUE) +
       geom_point(aes(x = x_min), position = position_dodge(width = 0.7), size = 2, shape = 1, na.rm = TRUE) +
@@ -288,21 +316,34 @@ server <- function(input, output, session) {
     b <- moje(); rr <- as.integer(input$b_rok)
     d <- vyber() %>% filter(rok == max(rok)) %>% left_join(sance, by = "klic")
     pc <- sapply(c("8", "6", "4"), function(t) na_percentil(b, rr, t))
-    d %>% mutate(pct = unname(pc[test]), sance = ifelse(stav %in% "ok", plogis(a + b * pct), ifelse(stav %in% "bez_previsu", 1, NA_real_)),
+    vyzn <- isTRUE(input$m_vyzn); sout <- as.numeric(input$m_sout); aj <- isTRUE(input$m_aj); body <- b
+    d %>% mutate(pct = unname(pc[test]), sance = ifelse(stav %in% "ok", plogis(a + .data$b * pct), ifelse(stav %in% "bez_previsu", 1, NA_real_)),
+                 lze = ma_kriteria & !is.na(k_jpz) & k_jpz > 0, kurz = ifelse(lze, 100 / k_jpz, NA_real_),      # 1 bod školy = kurz bodů testu
+                 posun_s = ifelse(lze & sout > 0 & !is.na(k_souteze), sout * k_souteze * kurz, 0),
+                 posun_p = ifelse(lze & !vyzn & !is.na(k_prospech), -0.5 * k_prospech * kurz, 0), posun = posun_s + posun_p,
+                 pct2 = mapply(function(bb, tt) na_percentil(bb, rr, tt), pmin(pmax(body + posun, 0), 100), test),
+                 sance2 = ifelse(!lze, NA_real_, ifelse(stav %in% "ok", plogis(a + .data$b * pct2), ifelse(stav %in% "bez_previsu", 1, NA_real_))),
+                 bonus = mapply(function(lze, ps, pp, kp, bez, jaz, zk) { if (!isTRUE(lze)) return("")
+                   x <- c(if (ps > 0) sprintf("soutěže +%s b.", cz(ps, 1)), if (sout > 0 && isTRUE(bez)) "soutěže: body bez stropu, nezapočteno",
+                          if (sout > 0 && ps == 0 && !isTRUE(bez)) "soutěže škola neboduje", if (pp < 0) sprintf("bez vyznamenání %s b.", cz(pp, 1)),
+                          if (vyzn && isTRUE(kp > 0)) "vysvědčení se počítá", if (aj && isTRUE(jaz)) "angličtina se hodí",
+                          if (isTRUE(zk)) "rozhoduje i školní zkouška")
+                   paste(x, collapse = "; ") }, lze, posun_s, posun_p, k_prospech, souteze_bez_stropu, ma_jazykovy_test, ma_skolni_zkousku),
                  pozn = case_when(is.na(stav) | stav == "malo_dat" ~ "málo dat na odhad", stav == "bez_previsu" ~ "bez převisu – brali všechny", stav == "body_nerozhoduji" ~ "test tu nerozhoduje",
                                   stav == "nikdo" ~ "nikdo nepřijat", TRUE ~ ""),
                  krit = case_when(!ma_kriteria ~ "kritéria neznáme", jen_jpz ~ "jen jednotná zkouška",
-                                  TRUE ~ paste0("počítá i: ", gsub("^, |, $", "", gsub(", +,", ",", paste(ifelse(ma_skolni_zkousku, "školní zkoušku", ""), ifelse(ma_prospech, "vysvědčení", ""), ifelse(ma_souteze, "soutěže", ""), ifelse(ma_jine, "další", ""), sep = ", "))),
+                                  TRUE ~ paste0("počítá i: ", mapply(function(z, p, so, ji) paste(c(if (isTRUE(z)) "školní zkoušku", if (isTRUE(p)) "vysvědčení", if (isTRUE(so)) "soutěže", if (isTRUE(ji)) "další"), collapse = ", "), ma_skolni_zkousku, ma_prospech, ma_souteze, ma_jine),
                                                 ifelse(ruzne_vahy_cj_ma, "; různé váhy ČJ a MA", "")))) %>%
-      arrange(desc(sance), desc(percentil_prumer_prijati))
+      arrange(desc(coalesce(sance2, sance)), desc(percentil_prumer_prijati))
   })
   output$sance_tab <- renderDT({
     d <- sance_data(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádné školy."))
-    t <- d %>% transmute(Škola = skola, Obor = paste(kkov, obor_nazev), `Šance (%)` = round(100 * sance), Poznámka = pozn, `Váš percentil` = round(pct),
+    t <- d %>% transmute(Škola = skola, Obor = paste(kkov, obor_nazev), `Šance jen z testu (%)` = round(100 * sance), `Šance s bonusy (%)` = round(100 * sance2),
+                         `Vaše bonusy a nároky školy` = bonus, Poznámka = pozn, `Váš percentil` = round(pct),
                          `Prům. percentil přijatých` = round(percentil_prumer_prijati), `Min. percentil přijatých` = round(percentil_min_prijati),
                          `1. priorit na místo` = round(p1_na_misto, 2), Míst = kapacita, Kritéria = krit)
     datatable(t, rownames = FALSE, selection = "single", options = list(pageLength = 50, scrollX = TRUE, language = DT_CZ)) %>%
-      formatStyle("Šance (%)", background = styleColorBar(c(0, 100), "#9dc8f7"), backgroundSize = "98% 70%", backgroundRepeat = "no-repeat", backgroundPosition = "center", fontWeight = "bold")
+      formatStyle(c("Šance jen z testu (%)", "Šance s bonusy (%)"), background = styleColorBar(c(0, 100), "#9dc8f7"), backgroundSize = "98% 70%", backgroundRepeat = "no-repeat", backgroundPosition = "center", fontWeight = "bold")
   })
   observeEvent(input$sance_tab_rows_selected, otevri(sance_data()$klic[input$sance_tab_rows_selected]))
 

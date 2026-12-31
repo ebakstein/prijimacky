@@ -124,6 +124,9 @@ dlouhá řada 2017–2026, kritéria, zaměření), **Moje šance** (zadané bod
 - Aplikace čte jen `data/app/*.rds` (staví `R/app_data.R`), ne individuální data uchazečů.
 - **Šance** = logistická křivka přijetí podle percentilu ČJ+MA, zvlášť pro každou školu a obor, ze všech let 2024–2026 dohromady,
   bez přihlášek „přijat na vyšší prioritu“. Nezná vysvědčení, školní zkoušky ani soutěže a nepočítá s meziroční změnou zájmu.
+- **Šance s bonusy** (jen školy se známými kritérii): body školy za soutěže se přepočtou na body testu (1 bod školy = 100 / `jpz_max_body`
+  bodů testu) a přičtou – polovina stropu při okresním kole, celý při krajském; bez vyznamenání se odečte polovina bodů za vysvědčení.
+  Angličtina se nepřepočítává, jen se vypíše. Hrubý odhad, ne pravidla školy.
 - Škola v aplikaci = REDIZO + kraj (PORG má pod jedním REDIZO školy v Praze, Brně a Ostravě). Data uchazečů pracoviště nerozlišují,
   takže u takové školy rozdělení uchazečů a odhad šance chybí.
 - Filtry podle kritérií fungují jen tam, kde kritéria máme (Praha 2026). „Bez cizího jazyka“ je odhad z textu popisu kritérií.
