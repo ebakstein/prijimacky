@@ -119,7 +119,7 @@ Rscript -e 'shiny::runApp("app", launch.browser = TRUE)'        # spouštět z c
 
 Záložky: **Přehled škol** (kraj klikáním do mapy nebo výběrem, typ školy, zřizovatel; řazení podle průměru nebo minima přijatých, v bodech
 nebo percentilech; filtry podle kritérií), **Detail školy** (vývoj po letech, rozdělení uchazečů podle bodů a výsledku, křivka šance,
-dlouhá řada 2017–2026, kritéria, zaměření), **Moje šance** (zadané body → percentil → odhad šance na každé škole ve výběru), **Demografie**.
+dlouhá řada 2017–2026, kritéria, zaměření), **Moje šance** (zadané body → percentil → odhad šance na každé škole ve výběru), **Moje školy** (oblíbené), **Demografie**.
 
 - Aplikace čte jen `data/app/*.rds` (staví `R/app_data.R`), ne individuální data uchazečů.
 - **Šance** = logistická křivka přijetí podle percentilu ČJ+MA, zvlášť pro každou školu a obor, ze všech let 2024–2026 dohromady,
@@ -130,6 +130,8 @@ dlouhá řada 2017–2026, kritéria, zaměření), **Moje šance** (zadané bod
 - Škola v aplikaci = REDIZO + kraj (PORG má pod jedním REDIZO školy v Praze, Brně a Ostravě). Data uchazečů pracoviště nerozlišují,
   takže u takové školy rozdělení uchazečů a odhad šance chybí.
 - Filtry podle kritérií fungují jen tam, kde kritéria máme (Praha 2026). „Bez cizího jazyka“ je odhad z textu popisu kritérií.
+- **Moje školy**: hvězdičkou v tabulkách nebo tlačítkem v detailu se škola uloží do seznamu oblíbených. Seznam je v úložišti
+  prohlížeče (`localStorage`, klíč `moje_skoly`), ne na serveru – je tedy vázaný na prohlížeč a zařízení.
 - Mapa krajů: Eurostat GISCO (NUTS 3), čte se bez balíčku `sf`.
 
 ## Kontroly

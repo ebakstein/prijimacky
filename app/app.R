@@ -26,6 +26,33 @@ KRIT_FILTRY <- c("Nezohledňuje vysvědčení" = "bez_prospechu", "Bez školní 
 VYSL <- c(prijat = "přijat", vyssi_priorita = "přijat jinde na vyšší prioritu", kapacita = "nepřijat – kapacita", podminky = "nepřijat – nesplnil podmínky")
 PAL_VYSL <- c(prijat = "#257de0", vyssi_priorita = "#9dc8f7", kapacita = "#f47230", podminky = "#c2c2c2")
 DT_CZ <- list(search = "Hledat:", lengthMenu = "Zobrazit _MENU_ řádků", info = "_START_–_END_ z _TOTAL_", infoEmpty = "nic", zeroRecords = "Nic nenalezeno", infoFiltered = "(z _MAX_)", paginate = list(previous = "‹", `next` = "›"))
+hvezda <- function(klic, je) sprintf('<a href="#" class="hvezda%s" data-klic="%s" title="Přidat mezi moje školy / odebrat" onmousedown="event.stopPropagation()" onmouseup="event.stopPropagation()" onclick="return hvezdaKlik(event, this)">%s</a>',
+                                     ifelse(je, " je", ""), klic, ifelse(je, "★", "☆"))
+# víceřádkový zápis je nutný: DT::formatStyle do rowCallback vkládá vlastní řádky před poslední "}"
+DT_MOJE <- JS("function(row, data, displayNum, displayIndex, dataIndex) {", "if (String(data[0]).indexOf('★') >= 0) $(row).addClass('moje');", "}")
+JS_OBLIBENE <- "
+function hvezdaKlik(e, el) { e.stopPropagation(); e.preventDefault();
+  var je = el.classList.toggle('je'); el.textContent = je ? '★' : '☆';
+  var tr = el.closest('tr'); if (tr) tr.classList.toggle('moje', je);
+  Shiny.setInputValue('obl_toggle', {klic: el.dataset.klic, n: Math.random()}, {priority: 'event'}); return false; }
+$(document).on('shiny:connected', function() {
+  Shiny.addCustomMessageHandler('obl_uloz', function(v) { try { localStorage.setItem('moje_skoly', JSON.stringify(v)); } catch (e) {} });
+  var v = '[]'; try { v = localStorage.getItem('moje_skoly') || '[]'; } catch (e) {}
+  Shiny.setInputValue('obl_init', v);
+});"
+graf_bodu <- function(d, jednotka, moje = character(0)) {
+  d <- d %>% mutate(lab = paste0(ifelse(klic %in% moje, "★ ", ""), lab)); lv <- levels(reorder(d$lab, d$ord)); je <- startsWith(lv, "★")
+  zkrat <- function(x) ifelse(nchar(x) > 46, paste0(substr(x, 1, 45), "…"), x)
+  ggplot(d, aes(y = reorder(lab, ord), colour = factor(rok))) + scale_y_discrete(labels = zkrat) +
+    geom_linerange(aes(xmin = x_min, xmax = x_prum), position = position_dodge(width = 0.7), linewidth = 0.5, alpha = 0.6, na.rm = TRUE) +
+    geom_point(aes(x = x_prum), position = position_dodge(width = 0.7), size = 2.6, na.rm = TRUE) +
+    geom_point(aes(x = x_min), position = position_dodge(width = 0.7), size = 2, shape = 1, na.rm = TRUE) +
+    scale_colour_manual(values = setNames(c("#84b9f3", "#338ced", "#0e3d7e")[seq_along(ROKY)], ROKY)) +
+    scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 10), position = "top") +
+    labs(x = if (jednotka == "body") "body ČJ + MA" else "percentil", y = NULL, colour = "Rok") +
+    suppressWarnings(theme(axis.text.y = element_text(face = ifelse(je, "bold", "plain"), colour = ifelse(je, "#b45309", INK2))))
+}
+popis_skoly <- function(d) paste0(d$nazev_skoly, " · ", sub(".*\\((.*)\\)$", "\\1", d$skola), ifelse(d$skupina_oboru %in% c("GY8", "GY4", "GY6"), "", paste0(" – ", d$obor_nazev)))
 ano <- function(x) ifelse(is.na(x), "?", ifelse(x, "ano", "ne"))
 
 filtr_typ <- function(d, typy) { if (!length(typy)) return(d[0, ])
@@ -38,7 +65,9 @@ na_body <- function(pct, rok, test) { p <- prevod[prevod$rok == rok & prevod$tes
 
 ui <- page_navbar(
   title = "Přijímačky na střední školy", id = "nav", theme = bs_theme(version = 5, bootswatch = "flatly"), fillable = FALSE,
-  header = tags$head(tags$style(HTML("
+  header = tags$head(tags$script(HTML(JS_OBLIBENE)), tags$style(HTML("
+    a.hvezda { text-decoration: none; font-size: 1.35em; color: #9aa5b1; padding: 0 4px; } a.hvezda.je, a.hvezda:hover { color: #f59e0b; }
+    table.dataTable tbody tr.moje > td { background-color: #fff4dc !important; box-shadow: none !important; }
     table.dataTable thead th { cursor: pointer; }
     table.dataTable thead > tr > th.sorting:before, table.dataTable thead > tr > th.sorting:after { opacity: .45 !important; }
     table.dataTable thead > tr > th.sorting_asc:before, table.dataTable thead > tr > th.sorting_desc:after { opacity: 1 !important; color: #257de0; }
@@ -51,7 +80,7 @@ ui <- page_navbar(
     selectizeInput("typy", "Typ školy / oboru", choices = TYPY, selected = "GY4", multiple = TRUE, options = list(plugins = list("remove_button"), placeholder = "vyberte typ")),
     p(class = "text-muted small mt-n2", "Položku zrušíte křížkem u jejího názvu."),
     checkboxGroupInput("zriz", "Zřizovatel", choices = c("veřejné/státní", "soukromé", "církevní"), selected = c("veřejné/státní", "soukromé", "církevní")),
-    p(class = "text-muted small", "Výběr platí pro záložky Přehled škol, Moje šance a Demografie.")),
+    p(class = "text-muted small", "Výběr platí pro záložky Přehled škol, Moje šance a Demografie. Hvězdičkou ☆ si školu uložíte mezi Moje školy.")),
 
   nav_panel("Přehled škol", value = "prehled",
     layout_columns(col_widths = c(3, 3, 3, 3),
@@ -104,6 +133,17 @@ ui <- page_navbar(
         "Je to hrubý odhad, ne výpočet podle pravidel školy; zájem o školy se navíc meziročně mění, takže ani vysoké číslo není jistota."),
     card(card_header("Školy podle šance na přijetí – kliknutím na záhlaví sloupce seřadíte (druhé kliknutí obrátí pořadí), kliknutím na řádek otevřete detail"), div(DTOutput("sance_tab")))),
 
+  nav_panel("Moje školy", value = "moje",
+    p("Školy, které jste si označili hvězdičkou (v tabulkách nebo tlačítkem v detailu školy). Seznam se ukládá v tomto prohlížeči, takže ho tu najdete i příště; ",
+      "na jiném zařízení nebo po vymazání dat prohlížeče se neobjeví."),
+    uiOutput("moje_prazdne"),
+    conditionalPanel("output.moje_n > 0",
+      radioButtons("mo_jednotka", NULL, choices = c("body (0–100)" = "body", "percentil" = "percentil"), inline = TRUE),
+      card(card_header("Průměr (plný bod) a minimum (prázdný bod) výsledku ČJ + MA mezi přijatými"),
+           div(style = "overflow-x: auto", div(style = "min-width: 760px", uiOutput("moje_graf_ui")))),
+      card(card_header("Srovnání – šance podle bodů a voleb ze záložky Moje šance; kliknutím na řádek otevřete detail, hvězdičkou školu odeberete"), div(DTOutput("moje_tab"))),
+      actionLink("moje_smazat", "Vyprázdnit seznam"))),
+
   nav_panel("Demografie", value = "demografie",
     p("Kolik dětí je v ročníku, ze kterého se jde na přijímačky: 5. třída → osmiletá gymnázia, 7. třída → šestiletá, 9. třída → čtyřleté obory. ",
       "Zdroj: MŠMT, žáci základních škol k 30. 9.; roky po posledním školním roce jsou projekce posunem nižších ročníků."),
@@ -145,6 +185,18 @@ ui <- page_navbar(
 server <- function(input, output, session) {
   updateSelectizeInput(session, "skola", choices = skoly_ch, server = TRUE)
 
+  # ---- moje školy (oblíbené; ukládá se v prohlížeči) ----
+  obl <- reactiveVal(character(0)); nacteno <- reactiveVal(FALSE)
+  obl_verze <- reactiveVal(0)          # zvyšuje se jen při změně mimo tabulky, aby kliknutí na hvězdičku tabulku nepřekreslilo
+  prepni <- function(k) { v <- obl(); obl(if (k %in% v) setdiff(v, k) else c(v, k)) }
+  observeEvent(input$obl_init, { v <- tryCatch(as.character(unlist(jsonlite::fromJSON(input$obl_init))), error = function(e) character(0))
+    obl(intersect(v, obory$klic)); nacteno(TRUE); obl_verze(isolate(obl_verze()) + 1) })
+  observeEvent(input$obl_toggle, prepni(input$obl_toggle$klic))
+  observeEvent(input$obl_detail, { prepni(klic()); obl_verze(obl_verze() + 1) })
+  observeEvent(input$moje_smazat, { obl(character(0)); obl_verze(obl_verze() + 1) })
+  observe({ req(nacteno()); session$sendCustomMessage("obl_uloz", as.list(obl())) })
+  obl_tab <- reactive({ obl_verze(); isolate(obl()) })
+
   # ---- mapa a výběr krajů ----
   output$mapa <- renderPlot({
     g <- geo %>% mutate(vybran = if (length(input$kraje)) kraj %in% input$kraje else TRUE)
@@ -181,29 +233,22 @@ server <- function(input, output, session) {
   graf_data <- reactive({
     d <- prehled(); s <- sl(); col <- if (input$metrika == "prumer") s$prum else s$min
     por <- d %>% filter(rok == input$rok, !is.na(.data[[col]])) %>% arrange(desc(.data[[col]])) %>% head(input$topn) %>%
-      transmute(klic, ord = .data[[col]], lab = paste0(nazev_skoly, " · ", sub(".*\\((.*)\\)$", "\\1", skola), ifelse(skupina_oboru %in% c("GY8", "GY4", "GY6"), "", paste0(" – ", obor_nazev))))
+      mutate(lab = popis_skoly(.)) %>% transmute(klic, ord = .data[[col]], lab)
     d %>% inner_join(por, by = "klic") %>% mutate(x_prum = .data[[s$prum]], x_min = .data[[s$min]])
   })
   output$prehled_graf_ui <- renderUI(plotOutput("prehled_graf", height = max(260, 110 + 24 * n_distinct(graf_data()$klic))))
   output$prehled_graf <- renderPlot({
     d <- graf_data(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádná data."))
-    zkrat <- function(x) ifelse(nchar(x) > 46, paste0(substr(x, 1, 45), "…"), x)
-    ggplot(d, aes(y = reorder(lab, ord), colour = factor(rok))) + scale_y_discrete(labels = zkrat) +
-      geom_linerange(aes(xmin = x_min, xmax = x_prum), position = position_dodge(width = 0.7), linewidth = 0.5, alpha = 0.6, na.rm = TRUE) +
-      geom_point(aes(x = x_prum), position = position_dodge(width = 0.7), size = 2.6, na.rm = TRUE) +
-      geom_point(aes(x = x_min), position = position_dodge(width = 0.7), size = 2, shape = 1, na.rm = TRUE) +
-      scale_colour_manual(values = setNames(c("#84b9f3", "#338ced", "#0e3d7e")[seq_along(ROKY)], ROKY)) +
-      scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 10), position = "top") +
-      labs(x = if (input$jednotka == "body") "body ČJ + MA" else "percentil", y = NULL, colour = "Rok")
+    graf_bodu(d, input$jednotka, obl())
   })
   prehled_tab_data <- reactive(prehled() %>% filter(rok == input$rok) %>%
     arrange(desc(.data[[if (input$metrika == "prumer") sl()$prum else sl()$min]])))
   output$prehled_tab <- renderDT({
-    d <- prehled_tab_data() %>% transmute(Škola = skola, Obor = paste(kkov, obor_nazev), Zřizovatel = zrizovatel_nazev, Míst = kapacita, `1. priorit` = prihlasky_p1,
+    d <- prehled_tab_data() %>% transmute(` ` = hvezda(klic, klic %in% obl_tab()), Škola = skola, Obor = paste(kkov, obor_nazev), Zřizovatel = zrizovatel_nazev, Míst = kapacita, `1. priorit` = prihlasky_p1,
       `1. priorit na místo` = round(p1_na_misto, 2), `Min. body` = body_min_prijati, `Prům. body` = round(body_prumer_prijati, 1),
       `Min. percentil` = round(percentil_min_prijati), `Prům. percentil` = round(percentil_prumer_prijati),
       `Váha JPZ (%)` = round(vaha_jpz), Vysvědčení = ano(ma_prospech), `Školní zkouška` = ano(ma_skolni_zkousku), Soutěže = ano(ma_souteze))
-    datatable(d, rownames = FALSE, selection = "single", options = list(pageLength = 25, scrollX = TRUE, language = DT_CZ))
+    datatable(d, rownames = FALSE, escape = -1, selection = "single", options = list(pageLength = 25, scrollX = TRUE, language = DT_CZ, rowCallback = DT_MOJE, order = list()))
   })
   otevri <- function(klic) { p <- strsplit(klic, " ")[[1]]; cil$kkov <- p[3]
     updateSelectizeInput(session, "skola", choices = skoly_ch, selected = paste(p[1], p[2]), server = TRUE); nav_select("nav", "detail") }
@@ -222,7 +267,9 @@ server <- function(input, output, session) {
     h50 <- if (nrow(s) && s$stav == "ok") sprintf("%s. percentilu", cz(s$hranice50)) else "–"
     h50b <- if (nrow(s) && s$stav == "ok") sprintf("≈ %s b. v testu %s; odhad ze všech let", cz(na_body(s$hranice50, x$rok, x$test)), x$rok) else "odhad nelze spočítat"
     box <- function(t, v, s = NULL) div(class = "border rounded p-2 bg-light h-100", div(class = "small text-muted", t), div(class = "fs-4 fw-bold", v), if (!is.null(s)) div(class = "small text-muted", s))
-    tagList(h5(x$skola), p(class = "text-muted", paste0(x$kkov, " ", x$obor_nazev, " · ", x$zrizovatel_nazev, " · ", x$kraj_nazev, " · údaje za rok ", x$rok)),
+    tagList(div(class = "d-flex flex-wrap align-items-center gap-3 mb-1", h5(class = "mb-0", x$skola),
+        actionButton("obl_detail", if (klic() %in% obl()) "★ Odebrat z mých škol" else "☆ Přidat mezi moje školy", class = if (klic() %in% obl()) "btn-sm btn-warning" else "btn-sm btn-outline-warning")),
+      p(class = "text-muted", paste0(x$kkov, " ", x$obor_nazev, " · ", x$zrizovatel_nazev, " · ", x$kraj_nazev, " · údaje za rok ", x$rok)),
       layout_columns(col_widths = c(2, 2, 2, 3, 3),
         box("Míst", cz(x$kapacita)), box("1. priorit na místo", cz(x$p1_na_misto, 2), paste(cz(x$prihlasky_p1), "prvních priorit")),
         box("Přijatí: průměr", paste(cz(x$body_prumer_prijati, 1), "b."), paste0(cz(x$percentil_prumer_prijati), ". percentil")),
@@ -312,9 +359,10 @@ server <- function(input, output, session) {
     div(class = "small", strong(paste0(cz(b), " bodů odpovídá percentilu:")),
         tags$table(class = "table table-sm mb-0", tags$tr(tags$th("test"), lapply(ROKY, tags$th)), lapply(seq_len(nrow(w)), function(i) tags$tr(tags$td(w$test[i]), lapply(as.character(ROKY), function(r) tags$td(w[[r]][i]))))))
   })
-  sance_data <- reactive({
+  sance_data <- reactive(spocti_sance(vyber() %>% filter(rok == max(rok))))
+  spocti_sance <- function(d) {
     b <- moje(); rr <- as.integer(input$b_rok)
-    d <- vyber() %>% filter(rok == max(rok)) %>% left_join(sance, by = "klic")
+    d <- d %>% left_join(sance, by = "klic")
     pc <- sapply(c("8", "6", "4"), function(t) na_percentil(b, rr, t))
     vyzn <- isTRUE(input$m_vyzn); sout <- as.numeric(input$m_sout); aj <- isTRUE(input$m_aj); body <- b
     d %>% mutate(pct = unname(pc[test]), sance = ifelse(stav %in% "ok", plogis(a + .data$b * pct), ifelse(stav %in% "bez_previsu", 1, NA_real_)),
@@ -335,17 +383,37 @@ server <- function(input, output, session) {
                                   TRUE ~ paste0("počítá i: ", mapply(function(z, p, so, ji) paste(c(if (isTRUE(z)) "školní zkoušku", if (isTRUE(p)) "vysvědčení", if (isTRUE(so)) "soutěže", if (isTRUE(ji)) "další"), collapse = ", "), ma_skolni_zkousku, ma_prospech, ma_souteze, ma_jine),
                                                 ifelse(ruzne_vahy_cj_ma, "; různé váhy ČJ a MA", "")))) %>%
       arrange(desc(coalesce(sance2, sance)), desc(percentil_prumer_prijati))
-  })
+  }
   output$sance_tab <- renderDT({
     d <- sance_data(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádné školy."))
-    t <- d %>% transmute(Škola = skola, Obor = paste(kkov, obor_nazev), `Šance jen z testu (%)` = round(100 * sance), `Šance s bonusy (%)` = round(100 * sance2),
+    t <- d %>% transmute(` ` = hvezda(klic, klic %in% obl_tab()), Škola = skola, Obor = paste(kkov, obor_nazev), `Šance jen z testu (%)` = round(100 * sance), `Šance s bonusy (%)` = round(100 * sance2),
                          `Vaše bonusy a nároky školy` = bonus, Poznámka = pozn, `Váš percentil` = round(pct),
                          `Prům. percentil přijatých` = round(percentil_prumer_prijati), `Min. percentil přijatých` = round(percentil_min_prijati),
                          `1. priorit na místo` = round(p1_na_misto, 2), Míst = kapacita, Kritéria = krit)
-    datatable(t, rownames = FALSE, selection = "single", options = list(pageLength = 50, scrollX = TRUE, language = DT_CZ)) %>%
+    datatable(t, rownames = FALSE, escape = -1, selection = "single", options = list(pageLength = 50, scrollX = TRUE, language = DT_CZ, rowCallback = DT_MOJE, order = list())) %>%
       formatStyle(c("Šance jen z testu (%)", "Šance s bonusy (%)"), background = styleColorBar(c(0, 100), "#9dc8f7"), backgroundSize = "98% 70%", backgroundRepeat = "no-repeat", backgroundPosition = "center", fontWeight = "bold")
   })
   observeEvent(input$sance_tab_rows_selected, otevri(sance_data()$klic[input$sance_tab_rows_selected]))
+
+  # ---- záložka Moje školy ----
+  moje_data <- reactive({ req(length(obl()) > 0)
+    spocti_sance(obory %>% filter(klic %in% obl()) %>% group_by(klic) %>% slice_max(rok, n = 1) %>% ungroup()) })
+  output$moje_n <- reactive(length(obl())); outputOptions(output, "moje_n", suspendWhenHidden = FALSE)
+  output$moje_prazdne <- renderUI(if (!length(obl())) div(class = "alert alert-info", "Zatím tu nic není. Školu přidáte hvězdičkou ☆ na začátku řádku v tabulkách (Přehled škol, Moje šance) nebo tlačítkem v detailu školy."))
+  moje_graf_data <- reactive({ j <- input$mo_jednotka
+    d <- obory %>% filter(klic %in% obl()) %>% mutate(lab = popis_skoly(.), x_prum = .data[[paste0(j, "_prumer_prijati")]], x_min = .data[[paste0(j, "_min_prijati")]])
+    d %>% group_by(klic) %>% mutate(ord = { o <- x_prum[rok == max(rok)][1]; if (is.na(o)) -1 else o }) %>% ungroup() })
+  output$moje_graf_ui <- renderUI(plotOutput("moje_graf", height = max(220, 110 + 26 * length(obl()))))
+  output$moje_graf <- renderPlot({ req(length(obl()) > 0); graf_bodu(moje_graf_data(), input$mo_jednotka) })
+  output$moje_tab <- renderDT({
+    d <- moje_data()
+    t <- d %>% transmute(` ` = hvezda(klic, TRUE), Škola = skola, Obor = paste(kkov, obor_nazev), Kraj = kraj_nazev, Míst = kapacita, `1. priorit na místo` = round(p1_na_misto, 2),
+                         `Min. body` = body_min_prijati, `Prům. body` = round(body_prumer_prijati, 1), `Prům. percentil` = round(percentil_prumer_prijati), `Váš percentil` = round(pct),
+                         `Šance jen z testu (%)` = round(100 * sance), `Šance s bonusy (%)` = round(100 * sance2), `Vaše bonusy a nároky školy` = bonus, Poznámka = pozn, Kritéria = krit)
+    datatable(t, rownames = FALSE, escape = -1, selection = "single", options = list(dom = "t", pageLength = 200, scrollX = TRUE, language = DT_CZ, order = list())) %>%
+      formatStyle(c("Šance jen z testu (%)", "Šance s bonusy (%)"), background = styleColorBar(c(0, 100), "#9dc8f7"), backgroundSize = "98% 70%", backgroundRepeat = "no-repeat", backgroundPosition = "center", fontWeight = "bold")
+  })
+  observeEvent(input$moje_tab_rows_selected, otevri(moje_data()$klic[input$moje_tab_rows_selected]))
 
   # ---- demografie ----
   dem <- reactive({ k <- if (length(input$kraje)) input$kraje else names(KRAJE)
