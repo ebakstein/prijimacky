@@ -1,0 +1,62 @@
+This repository contains software and data under different licenses.
+
+===============================================================================
+1. Code — MIT License
+===============================================================================
+
+Applies to all source code in this repository (R/, app/, scripts/, tests/,
+analysis/).
+
+Copyright (c) 2026 ebakstein
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+2. Data — Creative Commons Attribution 4.0 International (CC BY 4.0)
+===============================================================================
+
+Applies to the data prepared by the author: the table of school admission
+criteria (data_manual/) and the derived tables bundled with the published
+application (aggregates, percentiles, admission-chance estimates).
+
+Copyright (c) 2026 ebakstein
+
+You are free to share and adapt this data for any purpose, provided you give
+appropriate credit, link to the license and indicate if changes were made.
+Full text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+The data is provided without any warranty. The table of admission criteria is
+a machine transcription of school documents and has not been systematically
+verified.
+
+===============================================================================
+3. Third-party sources
+===============================================================================
+
+The derived data is based on the following sources, which remain subject to
+their own terms of use; when reusing the data, credit them as well:
+
+- CERMAT (Centrum pro zjišťování výsledků vzdělávání) — admission results
+- DiPSy (Digitální přihlašovací systém) — school admission criteria documents
+- MŠMT, ČSÚ — numbers of pupils and population
+- Eurostat GISCO — region boundaries, © EuroGeographics for the
+  administrative boundaries
+
+The published web application also bundles R, webR, shinylive and R packages
+under their respective licenses (e.g. shiny and DT under GPL-3).

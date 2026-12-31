@@ -170,7 +170,7 @@ ui <- page_navbar(
         tags$li(strong("DiPSy"), " – dokumenty s kritérii, které školy nahrály do přihlašovacího systému. Tabulka kritérií je přepis těchto dokumentů jazykovým modelem, ",
                 "zatím pro Prahu (gymnázia a technické obory) a rok 2026, a není plošně ručně ověřena. Vždy si kritéria ověřte na webu školy."),
         tags$li(strong("MŠMT a ČSÚ"), " – počty žáků podle ročníků a krajů."),
-        tags$li(strong("Eurostat GISCO"), " – hranice krajů.")),
+        tags$li(strong("Eurostat GISCO"), " – hranice krajů (NUTS 3, 2021); © EuroGeographics pro administrativní hranice.")),
       h4("Co znamenají čísla"),
       tags$ul(
         tags$li(strong("Body"), " – součet bodů z testu z češtiny a matematiky (každý 0–50, dohromady 0–100). Obtížnost testů se mezi roky liší, proto je vedle bodů i percentil."),
@@ -191,6 +191,13 @@ ui <- page_navbar(
         tags$li("Kapacity jsou z roku ", ROK, "; počty míst pro další rok se mohou změnit."),
         tags$li("V datech uchazečů za rok 2026 jsou jako přijatí vedeni i ti, kdo se místa vzdali, takže se počty přijatých mírně liší od tabulek škol."),
         tags$li("Škola s pracovišti ve více krajích pod jedním identifikátorem (PORG) nemá rozdělení uchazečů ani odhad šance.")),
+      h4("Licence"),
+      tags$ul(
+        tags$li(strong("Kód aplikace"), " – licence MIT."),
+        tags$li(strong("Data připravená autorem"), " (přepis kritérií škol, odvozené tabulky, percentily a odhady šancí) – ",
+                a(href = "https://creativecommons.org/licenses/by/4.0/deed.cs", target = "_blank", "CC BY 4.0"), ": můžete je dál používat a upravovat, když uvedete zdroj."),
+        tags$li("Původní data patří uvedeným zdrojům (CERMAT, DiPSy, MŠMT, ČSÚ, Eurostat) a řídí se jejich podmínkami; při dalším použití je uveďte také."),
+        tags$li("Vše je poskytováno bez záruky. Zdrojový kód a plné znění licencí: ", a(href = "https://github.com/ebakstein/prijimacky", target = "_blank", "github.com/ebakstein/prijimacky"), ".")),
       p(class = "text-muted", "Data připravena: ", format(meta$postaveno, "%d. %m. %Y"), "."))))
 
 server <- function(input, output, session) {

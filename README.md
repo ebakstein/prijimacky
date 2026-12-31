@@ -182,3 +182,9 @@ a shodu individuálních dat s agregovanou tabulkou (2024–2025 přesná).
 
 - **Kapacity a přihlášky 2027**: CERMAT zatím zveřejnil jen konzervatoře. Až budou soubory `PZ2027_kolo1_skolobory_*.xlsx`, stačí rozšířit `ROKY_PZ` v `R/sources.R` a spustit oba skripty.
 - Kritéria škol pro rok 2027 a pro školy mimo Prahu / mimo gymnázia a technické obory.
+
+## Licence
+
+Kód je pod licencí MIT, data připravená v tomto projektu (přepis kritérií, odvozené tabulky) pod
+CC BY 4.0; viz `LICENSE`. Původní data se řídí podmínkami svých zdrojů (CERMAT, DiPSy, MŠMT, ČSÚ,
+Eurostat GISCO – © EuroGeographics pro administrativní hranice).
