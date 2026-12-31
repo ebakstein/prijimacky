@@ -1,0 +1,417 @@
+---
+title: "Přijímačky na střední školy: přehled dat a exploratorní analýza"
+subtitle: "Data CERMAT 2017–2026, demografie MŠMT a ČSÚ"
+date: "`r format(Sys.Date(), '%d. %m. %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    number_sections: true
+    theme: flatly
+    df_print: paged
+    code_folding: hide
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9.5, fig.height = 5, dpi = 110)
+knitr::opts_knit$set(root.dir = normalizePath(".."))
+```
+
+```{r nacteni}
+suppressPackageStartupMessages({ library(dplyr); library(tidyr); library(ggplot2); library(DT) })
+for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
+theme_set(theme_pz())
+
+skolobory <- load_data("skolobory"); uchazeci <- load_data("uchazeci"); legacy <- load_data("legacy")
+rada <- load_data("rada_poptavky"); demografie <- load_data("demografie"); manifest <- read_manifest()
+prehled <- prehled_skol(skolobory); obory_p <- prehled_oboru(skolobory)
+
+# Nastavení pohledu: co nás zajímá nejvíc
+KRAJ <- "CZ010"                      # Praha
+ROK <- max(skolobory$rok)            # poslední ročník
+cz <- function(x, d = 0) format(round(x, d), big.mark = " ", decimal.mark = ",", nsmall = d, trim = TRUE)
+dt <- function(x, ...) datatable(x, rownames = FALSE, filter = "top", extensions = "Buttons",
+                                 options = list(pageLength = 15, scrollX = TRUE, dom = "Bfrtip", buttons = c("csv", "excel")), ...)
+```
+
+# Shrnutí
+
+Tento dokument popisuje, **jaká data o přijímacím řízení máme, odkud jsou a co v nich je**, a ukazuje první pohledy,
+které poslouží jako podklad pro modelování (`02_…Rmd`) a pro pozdější interaktivní prohlížeč. Zpracovány jsou
+**všechny školy a kraje**; detailní pohledy jsou přednastavené na Prahu (proměnná `KRAJ` v prvním bloku kódu).
+
+Hlavní zjištění jsou shrnuta v [poslední kapitole](#zaver).
+
+# Data: co, odkud a co v nich je {#data}
+
+## Zdroje
+
+| Sada | Roky | Jednotka | Co obsahuje | Co neobsahuje |
+|---|---|---|---|---|
+| **Školy × obory** (`skolobory`), CERMAT agregovaná data | 2024–2026, 1. a 2. kolo | škola × obor × zaměření × forma | kapacita, přihlášky a přijatí podle priority (1–5), výsledky JPZ všech přihlášených i přijatých (průměr, min, max; body i percentil), důvody nepřijetí | kritéria školy (váha JPZ, prospěch, školní zkouška) |
+| **Uchazeči** (`uchazeci`), CERMAT anonymizovaná individuální data | 2024–2026, 1. a 2. kolo | uchazeč × přihláška | body ČJ a MA (lepší pokus), až 5 škol podle priority (REDIZO, KKOV, forma), přijetí a důvod nepřijetí | zaměření oboru, bydliště, ZŠ, ročník (jen 2026/2. kolo), propojení uchazeče mezi koly |
+| **Starší výsledky JPZ** (`legacy`), CERMAT | 2017–2023 | škola × skupina oborů | počet přihlášených k testu a konajících, průměrný percentil a směrodatná odchylka z ČJ a MA | kapacita, přijetí, priority, body; malé počty skryté |
+| **Žáci ZŠ podle ročníků** (`msmt_rocniky`), MŠMT ročenka, tab. C1.4.1 | šk. roky 2015/16–2025/26 | kraj × ročník | počet žáků 1.–9. ročníku k 30. 9. | žáci nižších ročníků víceletých gymnázií |
+| **Obyvatelé podle věku** (`obyvatelstvo_vek`), ČSÚ sada 130181 | stav k 31. 12. 2022–2024 | kraj × jednotka věku | počet obyvatel | — |
+
+Položková data testů (odpovědi po úlohách, 2017–2026) jsou na webu CERMAT také, ale pro tuto analýzu nejsou potřeba a nestahují se.
+
+Rozcestníky: [agregovaná data JPZ](https://data.cermat.gov.cz/data-a-analyticke-vystupy-jednotna-prijimaci-zkouska/agregovana-data-jpz.html),
+[datové soubory](https://data.cermat.gov.cz/data-a-analyticke-vystupy-jednotna-prijimaci-zkouska/datove-soubory.html),
+[ročenka MŠMT](https://statis.msmt.gov.cz/rocenka/rocenka.asp),
+[ČSÚ otevřená data](https://vdb.czso.cz/pll/eweb/package_show?id=130181r25).
+
+## Stažené soubory
+
+```{r manifest}
+manifest %>% transmute(soubor = cesta, MB = round(velikost / 1e6, 2), stazeno, url) %>% dt()
+```
+
+## Zpracované tabulky
+
+Načítají se funkcí `load_data("<jméno>")` z `data/processed/`.
+
+```{r tabulky}
+tibble(tabulka = names(TABULKY), popis = unname(TABULKY)) %>%
+  mutate(radku = sapply(tabulka, function(t) nrow(load_data(t))), sloupcu = sapply(tabulka, function(t) ncol(load_data(t)))) %>%
+  knitr::kable(format.args = list(big.mark = " "))
+```
+
+## Kontroly
+
+Kontrolní součty za pražská gymnázia (1. kolo) proti hodnotám ze zadání a shoda individuálních dat uchazečů s agregovanou tabulkou:
+
+```{r kontroly}
+check_kontrolni_soucty(skolobory) %>% knitr::kable()
+check_uchazeci_vs_skolobory(uchazeci, skolobory) %>% mutate(across(starts_with("shoda"), ~round(.x, 4))) %>% knitr::kable(format.args = list(big.mark = " "))
+```
+
+V roce 2026 je v datech uchazečů víc přijatých než v agregované tabulce: individuální data 2026 nemají kategorii „vzdal se přijetí“
+a takové uchazeče vedou jako přijaté (agregovaná tabulka jich uvádí `r cz(sum(skolobory$nepr_vzdal_se[skolobory$rok == 2026], na.rm = TRUE))`).
+Soubory také vznikly k různým datům.
+
+## Na co si dát pozor {#pozor}
+
+- **Přihlášky ≠ uchazeči.** Od roku 2024 podává uchazeč až 3 přihlášky (+ 2 na obory s talentovou zkouškou) seřazené podle priority
+  a je přijat na nejvyšší prioritu, kde se vejde do kapacity. „Přijatí / přihlášky“ proto šanci výrazně podhodnocuje.
+- **„Přijat na vyšší prioritu“ není neúspěch** – uchazeč na dané škole neskončil, protože ho vzala škola, kterou chtěl víc.
+- **Minimum přijatých není bodová hranice.** Školy mohou k JPZ přidat prospěch, školní zkoušku apod. (JPZ musí mít váhu aspoň 60 %,
+  u sportovních gymnázií 40 %). Minimum v datech je nejnižší výsledek JPZ mezi přijatými, ne hranice, pod kterou se nikdo nedostal.
+- **Body nejsou mezi roky srovnatelné** (různá obtížnost testu), percentily ano. Skóre ČJ+MA je součet dvou procentních skórů (0–200).
+- **Data uchazečů nemají zaměření.** Více zaměření stejného oboru na jedné škole v nich nejde rozlišit.
+- **Zlom 2024.** Do roku 2023 měl uchazeč 2 přihlášky bez priorit a starší data obsahují jen výsledky testů. Počty přihlášek před a po
+  roce 2024 nejsou přímo srovnatelné. V roce 2021 (covid) se JPZ konala jen někde – Praha v datech 2021 úplně chybí.
+- **Prázdné hodnoty** u přihlášek a přijatých ve `skolobory` znamenají obor bez přihlášek; skóre chybí u oborů bez JPZ.
+
+# Přehled celé ČR
+
+```{r prehled-cr}
+p <- skolobory %>% filter(kolo == 1) %>% group_by(rok, typ = typ_skoly_nazev) %>%
+  summarise(skol = n_distinct(redizo), oboru = n(), kapacita = sum(kapacita, na.rm = TRUE), prihlasky = sum(prihlasky, na.rm = TRUE),
+            prihlasky_p1 = sum(prihlasky_p1, na.rm = TRUE), prijati = sum(prijati, na.rm = TRUE), .groups = "drop") %>%
+  mutate(prihlasek_na_misto = round(prihlasky / kapacita, 2), p1_na_misto = round(prihlasky_p1 / kapacita, 2), naplnenost = round(prijati / kapacita, 2))
+dt(p, caption = "1. kolo podle typu školy. p1 = přihlášky s 1. prioritou.")
+```
+
+Nejlepší jednoduchá míra skutečného zájmu je **počet 1. priorit na jedno místo** (`p1_na_misto`): každý uchazeč má právě jednu
+1. prioritu, takže se nenafukuje počtem přihlášek.
+
+```{r p1-typ, fig.height=4.2}
+p %>% mutate(rok = factor(rok)) %>%
+  ggplot(aes(p1_na_misto, reorder(typ, p1_na_misto), fill = rok)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) + geom_vline(xintercept = 1, colour = INK2, linetype = 2) +
+  scale_fill_manual(values = PAL_ROK) +
+  labs(title = "Víceletá gymnázia mají dva až tři zájemce s 1. prioritou na místo", subtitle = "1. priority na jedno místo, ČR, 1. kolo",
+       x = "přihlášek s 1. prioritou na místo", y = NULL, fill = "Rok")
+```
+
+```{r uchazeci-prehled}
+uu <- uspesnost_uchazecu(uchazeci %>% filter(kolo == 1))
+uu %>% group_by(rok, test = recode(test, `8` = "osmileté G (5. třída)", `6` = "šestileté G (7. třída)", `4` = "čtyřleté obory (9. třída)")) %>%
+  summarise(uchazecu = n(), s_testem = sum(!is.na(percentil_cjma)), prumer_prihlasek = round(mean(n_prihlasek), 2),
+            prijato_nekam = round(mean(prijat_nekam), 3), prijato_na_1_prioritu = round(mean(prijat_p1), 3), .groups = "drop") %>%
+  knitr::kable(format.args = list(big.mark = " "), caption = "Uchazeči v 1. kole (skupina podle oboru, na který se hlásí)")
+```
+
+# Body a percentily {#body}
+
+```{r rozdeleni, fig.height=4.5}
+u1 <- uchazeci %>% filter(kolo == 1, !is.na(cjma)) %>% distinct(id_uchazec, rok, test, cjma, cj, ma)
+u1 %>% mutate(test = recode(test, `8` = "Osmiletá G", `6` = "Šestiletá G", `4` = "Čtyřleté obory"), rok = factor(rok)) %>%
+  ggplot(aes(cjma, colour = rok)) + geom_freqpoly(aes(y = after_stat(density)), binwidth = 8, linewidth = 0.8) +
+  facet_wrap(~test) + scale_colour_manual(values = PAL_ROK) +
+  labs(title = "Testy 2025 byly těžší než 2024, rok 2026 je mezi nimi", subtitle = "Rozdělení součtu ČJ + MA (0–200), 1. kolo",
+       x = "body ČJ + MA", y = "hustota", colour = "Rok")
+```
+
+Protože se obtížnost mezi roky liší, všude dál se pracuje hlavně s **percentilem** (kolik procent uchazečů se stejným testem dopadlo hůř;
+počítáno stejně jako CERMAT). Převodní tabulka – kolik bodů bylo potřeba na daný percentil:
+
+```{r body-percentil}
+body_na_percentil(uchazeci) %>% mutate(test = recode(test, `8` = "osmileté G", `6` = "šestileté G", `4` = "čtyřleté obory")) %>%
+  pivot_wider(names_from = percentil, values_from = body, names_prefix = "p") %>% arrange(test, rok) %>% knitr::kable()
+```
+
+# Náročnost škol {#narocnost}
+
+## Tabulka všech škol a oborů
+
+Jeden řádek = škola × obor × zaměření v 1. kole. Filtrovat lze v záhlaví (např. `kraj` = Hlavní město Praha, `typ` = GY8), tabulku lze exportovat.
+
+```{r tabulka-skol}
+prehled %>% filter(kolo == 1) %>%
+  transmute(rok, kraj = factor(kraj_nazev), typ = factor(typ_skoly), skupina = factor(skupina_oboru), skola, obor = obor_nazev, zamereni,
+            zrizovatel = factor(zrizovatel_nazev), kapacita, prihlasky, p1 = prihlasky_p1, prijati,
+            p1_na_misto = round(p1_na_misto, 2), min_body = skor_min_prijati, prumer_body = round(skor_prumer_prijati),
+            min_pct = round(percentil_min_prijati), prumer_pct = round(percentil_prumer_prijati)) %>%
+  arrange(desc(rok), desc(prumer_pct)) %>% dt()
+```
+
+`min_pct` / `prumer_pct` = nejnižší / průměrný percentil ČJ+MA mezi přijatými. Průměr je stabilnější ukazatel výběrovosti než minimum
+(minimum často tvoří jediný uchazeč přijatý díky jiným kritériím).
+
+## Praha: gymnázia a technické obory
+
+```{r praha-fun}
+top_graf <- function(typy, titul, n = 30, tech = FALSE) {
+  d <- obory_p %>% filter(kolo == 1, kraj == KRAJ, kapacita >= 10, !is.na(percentil_prumer_prijati))
+  d <- if (tech) d %>% filter(technicky) else d %>% filter(typ_skoly %in% typy)
+  d <- d %>% mutate(lab = paste0(sub(" \\(.*", "", skola), if (tech) paste0(" – ", obor_nazev) else "", " · ", sub(".*\\((.*), .*\\)$", "\\1", skola)))
+  poradi <- d %>% filter(rok == ROK) %>% arrange(desc(percentil_prumer_prijati)) %>% head(n)
+  d %>% inner_join(poradi %>% transmute(redizo, kkov, lab_ord = lab, ord = percentil_prumer_prijati), by = c("redizo", "kkov")) %>%
+    ggplot(aes(y = reorder(lab_ord, ord))) +
+    geom_linerange(aes(xmin = percentil_min_prijati, xmax = percentil_prumer_prijati, colour = factor(rok)),
+                   position = position_dodge(width = 0.7), linewidth = 0.5, alpha = 0.6) +
+    geom_point(aes(x = percentil_prumer_prijati, colour = factor(rok)), position = position_dodge(width = 0.7), size = 2.2) +
+    geom_point(aes(x = percentil_min_prijati, colour = factor(rok)), position = position_dodge(width = 0.7), size = 1.6, shape = 1) +
+    scale_colour_manual(values = PAL_ROK) + scale_x_continuous(limits = c(0, 100), breaks = seq(0, 100, 10)) +
+    labs(title = titul, subtitle = paste0("Percentil ČJ+MA přijatých: plný bod = průměr, prázdný = minimum. Prvních ", n, " podle průměru ", ROK,
+                                          ".\nŠkola × obor (zaměření sloučena), kapacita ≥ 10."),
+         x = "percentil", y = NULL, colour = "Rok") + theme(axis.text.y = element_text(size = 8))
+}
+```
+
+```{r praha-gy8, fig.height=9}
+top_graf("GY8", "Praha, osmiletá gymnázia: kdo se dostal")
+```
+
+```{r praha-gy4, fig.height=9}
+top_graf("GY4", "Praha, čtyřletá gymnázia: kdo se dostal")
+```
+
+```{r praha-tech, fig.height=9}
+top_graf(NULL, "Praha, technické obory (SOŠ technické a technická lycea): kdo se dostal", tech = TRUE)
+```
+
+## Zájem versus výběrovost
+
+```{r zajem-vyber, fig.height=5.5}
+prehled %>% filter(kolo == 1, rok == ROK, kraj == KRAJ, kapacita >= 10, typ_skoly %in% c("GY8", "GY4") | technicky, !is.na(percentil_prumer_prijati)) %>%
+  mutate(skup = ifelse(technicky, "Technické obory", ifelse(typ_skoly == "GY8", "Osmiletá G", "Čtyřletá G"))) %>%
+  ggplot(aes(p1_na_misto, percentil_prumer_prijati)) + geom_vline(xintercept = 1, linetype = 2, colour = INK2) +
+  geom_point(aes(size = kapacita), colour = PAL[["modra"]], alpha = 0.6) + facet_wrap(~skup) + scale_size_area(max_size = 6) +
+  labs(title = "Kde je víc prvních priorit než míst, rozhoduje se jen mezi těmi nejlepšími",
+       subtitle = paste("Praha", ROK, "– každý bod je škola × obor × zaměření"), x = "1. priority na místo", y = "průměrný percentil přijatých", size = "Kapacita")
+```
+
+## Stabilita mezi roky
+
+Jak moc se dá na loňská čísla spolehnout? Porovnání téže školy a oboru (zaměření sloučena) ve dvou po sobě jdoucích letech (celá ČR, kapacita ≥ 20):
+
+```{r stabilita, fig.height=4.3}
+st <- obory_p %>% filter(kolo == 1, kapacita >= 20, typ_skoly %in% c("GY8", "GY4") | technicky) %>%
+  mutate(skup = ifelse(technicky, "Technické obory", ifelse(typ_skoly == "GY8", "Osmiletá G", "Čtyřletá G")))
+st2 <- inner_join(st, st %>% mutate(rok = rok + 1L), by = c("rok", "redizo", "kkov", "skup"), suffix = c("", "_loni"))
+st2 %>% group_by(skup) %>%
+  summarise(dvojic = n(), `korelace průměr. percentilu` = round(cor(percentil_prumer_prijati, percentil_prumer_prijati_loni, use = "c"), 2),
+            `typická změna průměru (p. b.)` = round(median(abs(percentil_prumer_prijati - percentil_prumer_prijati_loni), na.rm = TRUE), 1),
+            `korelace minima` = round(cor(percentil_min_prijati, percentil_min_prijati_loni, use = "c"), 2),
+            `typická změna minima (p. b.)` = round(median(abs(percentil_min_prijati - percentil_min_prijati_loni), na.rm = TRUE), 1),
+            `typická změna 1. priorit (%)` = round(100 * median(abs(prihlasky_p1 / prihlasky_p1_loni - 1), na.rm = TRUE)), .groups = "drop") %>% knitr::kable()
+ggplot(st2, aes(percentil_prumer_prijati_loni, percentil_prumer_prijati)) + geom_abline(colour = INK2, linetype = 2) +
+  geom_point(alpha = 0.35, size = 1.2, colour = PAL[["modra"]]) + facet_wrap(~skup) + coord_equal() +
+  labs(title = "Průměrný percentil přijatých je mezi roky velmi stabilní", x = "loni", y = "letos")
+```
+
+# Šance na přijetí podle bodů {#sance}
+
+Jednotkou je **přihláška, o které se opravdu rozhodovalo** – vynechány jsou přihlášky uchazečů přijatých na vyšší prioritu.
+Křivka říká: z přihlášek podaných s daným percentilem na daný typ školy v Praze jich tolik procent skončilo přijetím.
+Je to průměr přes všechny školy daného typu (výběrové i nevýběrové, veřejné i soukromé).
+
+```{r sance, fig.height=4.3}
+sance_podle_percentilu(uchazeci %>% filter(kolo == 1, kraj == KRAJ, typ_skoly %in% c("GY8", "GY4") | skupina_oboru %in% c("ST1", "ST2")) %>%
+                         mutate(typ_skoly = ifelse(typ_skoly %in% c("GY8", "GY4"), typ_skoly, "SOŠ technické")), sirka = 5) %>%
+  filter(n >= 30) %>%
+  ggplot(aes(pasmo, sance, colour = factor(rok))) + geom_line(linewidth = 0.8) + geom_point(size = 1.5) + facet_wrap(~typ_skoly) +
+  scale_colour_manual(values = PAL_ROK) + scale_y_continuous(labels = function(x) paste0(round(100 * x), " %"), limits = c(0, 1)) +
+  labs(title = "Na osmileté gymnázium v Praze se šance láme až kolem 80. percentilu", subtitle = "Podíl přijatých přihlášek podle percentilu ČJ+MA, Praha, 1. kolo",
+       x = "percentil uchazeče", y = "přijato", colour = "Rok")
+```
+
+Pohled přes **uchazeče** (ne přihlášky): jaký podíl těch, kdo si podali aspoň jednu přihlášku na pražské gymnázium daného typu, se na nějaké takové dostal.
+
+```{r sance-uchazec, fig.height=4.3}
+su <- bind_rows(lapply(c("GY8", "GY4"), function(t) {
+  uspesnost_uchazecu(uchazeci %>% filter(kolo == 1) %>% mutate(typ_skoly = ifelse(kraj %in% KRAJ, typ_skoly, NA)), typ = t) %>%
+    filter(hlasi_se_na_typ, !is.na(percentil_cjma)) %>% mutate(typ = t) }))
+su %>% group_by(rok, typ) %>% summarise(uchazecu = n(), prijato_na_typ = round(mean(prijat_na_typ), 3), prijato_kamkoli = round(mean(prijat_nekam), 3), .groups = "drop") %>%
+  knitr::kable(format.args = list(big.mark = " "), caption = "Uchazeči s aspoň jednou přihláškou na pražské gymnázium daného typu")
+su %>% mutate(pasmo = pmin(floor(percentil_cjma / 10) * 10, 90) + 5) %>% group_by(rok, typ, pasmo) %>% summarise(n = n(), sance = mean(prijat_na_typ), .groups = "drop") %>%
+  ggplot(aes(pasmo, sance, colour = factor(rok))) + geom_line(linewidth = 0.8) + geom_point(size = 1.5) + facet_wrap(~typ) +
+  scale_colour_manual(values = PAL_ROK) + scale_y_continuous(labels = function(x) paste0(round(100 * x), " %"), limits = c(0, 1)) +
+  labs(title = "Šance uchazeče dostat se na některé pražské gymnázium", subtitle = "Podle percentilu ČJ+MA, 1. kolo", x = "percentil uchazeče", y = "přijato na daný typ", colour = "Rok")
+```
+
+# Jak se uchazeči rozhodují {#chovani}
+
+```{r chovani, fig.height=4}
+uchazeci %>% filter(kolo == 1, kraj == KRAJ, typ_skoly %in% c("GY8", "GY4"), prijat) %>% count(rok, typ_skoly, priorita) %>%
+  group_by(rok, typ_skoly) %>% mutate(podil = n / sum(n)) %>% ungroup() %>% filter(priorita <= 3) %>%
+  ggplot(aes(factor(priorita), podil, fill = factor(rok))) + geom_col(position = position_dodge(width = 0.75), width = 0.7) + facet_wrap(~typ_skoly) +
+  scale_fill_manual(values = PAL_ROK) + scale_y_continuous(labels = function(x) paste0(round(100 * x), " %")) +
+  labs(title = "Většina přijatých na pražská gymnázia měla školu jako 1. prioritu", x = "priorita přihlášky, na kterou byl uchazeč přijat", y = "podíl přijatých", fill = "Rok")
+```
+
+```{r kombinace}
+gy <- uchazeci %>% filter(kolo == 1, rok == ROK) %>% group_by(id_uchazec) %>% filter(any(kraj == KRAJ & typ_skoly %in% c("GY8", "GY4"))) %>%
+  summarise(test = first(test), n = n(), jen_gymnazia = all(typ_skoly %in% c("GY8", "GY4", "GY6")), ma_technicky = any(skupina_oboru %in% c("ST1", "ST2") | kkov == "78-42-M/01"),
+            ma_mimoprazskou = any(kraj != KRAJ, na.rm = TRUE), .groups = "drop")
+gy %>% group_by(test = recode(test, `8` = "osmileté G", `4` = "čtyřleté G", `6` = "šestileté G")) %>%
+  summarise(uchazecu = n(), prumer_prihlasek = round(mean(n), 2), jen_gymnazia = round(mean(jen_gymnazia), 2), s_technickou_zalohou = round(mean(ma_technicky), 2),
+            s_mimoprazskou_skolou = round(mean(ma_mimoprazskou), 2)) %>%
+  knitr::kable(caption = paste("Uchazeči o pražská gymnázia", ROK, "– složení přihlášek"), format.args = list(big.mark = " "))
+```
+
+# Dvouletý cyklus: první pohled {#cyklus}
+
+Hypotéza: rodiče se dívají na loňský převis, vyhnou se „přeplněným“ školám, ty mají letos propad a další rok zase převis. Pokud to tak je,
+měl by se zájem o jednu školu **střídat nahoru–dolů**.
+
+**Pozor na past:** pouhá záporná korelace dvou po sobě jdoucích meziročních změn cyklus nedokazuje. Když zájem jen náhodně kolísá kolem
+stálé úrovně, vychází tato korelace přesně −0,5 sama od sebe (návrat k průměru). Proto se níže počítá autokorelace odchylek od dlouhodobé
+úrovně školy a porovnává se s tím, co by vyšlo, kdyby pořadí let bylo náhodné (permutační test).
+
+## Řada 2017–2023 (starý systém, 2 přihlášky)
+
+```{r cyklus-legacy}
+skup <- list(`Osmiletá G` = "GY8", `Čtyřletá G` = "GY4", `Technické (ST1, ST2, LYC)` = c("ST1", "ST2", "LYC"))
+ts <- bind_rows(lapply(names(skup), function(s) bind_rows(lapply(list(`ČR` = names(KRAJE), Praha = KRAJ), function(k) {
+  t <- test_stridani(rada %>% filter(rezim == "do2023", skupina_oboru %in% skup[[s]], kraj %in% k), n_perm = 300)
+  tibble(skupina = s, skol = t$n_skol, pozorovano = t$pozorovano, nahoda = mean(t$nula), nahoda_lo = quantile(t$nula, 0.025), nahoda_hi = quantile(t$nula, 0.975),
+         podil_stridajicich = mean(t$skoly$ac1 < -0.5)) }), .id = "uzemi")))
+ts %>% mutate(across(where(is.numeric) & !skol, ~round(.x, 2))) %>%
+  knitr::kable(caption = "Průměrná lag-1 autokorelace zájmu o školu. Cyklus by znamenal hodnotu výrazně pod pásmem náhody.")
+```
+
+```{r cyklus-graf, fig.height=3.6}
+ggplot(ts, aes(y = skupina)) + geom_linerange(aes(xmin = nahoda_lo, xmax = nahoda_hi), linewidth = 4, colour = "#cce3fd") +
+  geom_point(aes(x = pozorovano), size = 3, colour = PAL[["modra"]]) + geom_vline(xintercept = 0, colour = INK2) + facet_wrap(~uzemi) +
+  labs(title = "V letech 2017–2023 se zájem o školy nestřídal – spíš přetrvával", subtitle = "Bod = pozorovaná autokorelace, pruh = 95% pásmo náhodného pořadí let. Cyklus = bod vlevo od pruhu.",
+       x = "lag-1 autokorelace odchylek zájmu", y = NULL)
+```
+
+Pozorované hodnoty leží **napravo** od pásma náhody: škola, o kterou byl jeden rok nadprůměrný zájem, ho měla spíš i další rok. Plošný dvouletý
+cyklus tedy ve starém systému není. U jednotlivých škol se střídání objevuje (sloupec `podil_stridajicich`), ale zhruba tak často, jak by vyšlo náhodou.
+
+## Roky 2024–2026 (nový systém s prioritami)
+
+Tři roky dávají jen jednu dvojici změn na školu, takže test výše nejde použít. Aspoň obrázek: změna počtu 1. priorit 2024→2025 proti změně 2025→2026.
+
+```{r cyklus-novy, fig.height=4.6}
+zm <- rada %>% filter(rezim == "od2024", skupina_oboru %in% c("GY8", "GY4", "ST1", "ST2", "LYC")) %>%
+  mutate(skup = ifelse(skupina_oboru %in% c("GY8", "GY4"), skupina_oboru, "SOŠ technické a lycea")) %>% group_by(redizo, skupina_oboru) %>%
+  filter(n() == 3, min(prihlasky_p1) >= 15) %>% arrange(rok, .by_group = TRUE) %>%
+  summarise(skup = first(skup), kraj = first(kraj), nazev = first(nazev_skoly), d1 = log(prihlasky_p1[2] / prihlasky_p1[1]), d2 = log(prihlasky_p1[3] / prihlasky_p1[2]),
+            cv = sd(prihlasky_p1) / mean(prihlasky_p1), .groups = "drop")
+zm %>% group_by(skup, uzemi = ifelse(kraj == KRAJ, "Praha", "ostatní kraje")) %>%
+  summarise(skol = n(), korelace_zmen = round(cor(d1, d2), 2), podil_cik_cak = round(mean(sign(d1) != sign(d2)), 2), .groups = "drop") %>%
+  knitr::kable(caption = "Korelace po sobě jdoucích změn (čistý šum = −0,5; cyklus = blíž k −1; setrvačnost = nad −0,5). Podíl „cik-cak“ = změny s opačným znaménkem (šum ≈ 0,67).")
+ggplot(zm, aes(d1, d2)) + geom_hline(yintercept = 0, colour = "#c2c2c2") + geom_vline(xintercept = 0, colour = "#c2c2c2") +
+  geom_abline(slope = -0.5, linetype = 2, colour = INK2) + geom_point(aes(colour = kraj == KRAJ), alpha = 0.6, size = 1.6) + facet_wrap(~skup) +
+  scale_colour_manual(values = c(`TRUE` = PAL[["oranzova"]], `FALSE` = "#84b9f3"), labels = c(`TRUE` = "Praha", `FALSE` = "ostatní kraje")) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "Změna zájmu letos proti změně loni (1. priority, 2024–2026)", subtitle = "Čárkovaně: sklon −0,5, který dává samotný šum. Výrazně strmější mrak by ukazoval na cyklus.",
+       x = "změna 2024 → 2025 (log)", y = "změna 2025 → 2026 (log)", colour = NULL)
+```
+
+V novém systému je obrázek jiný než ve starém: u **pražských čtyřletých gymnázií** je korelace po sobě jdoucích změn zřetelně zápornější
+než −0,5 a „cik-cak“ průběh má víc škol, než by odpovídalo náhodě. To je v souladu s hypotézou dvouletého cyklu, ale stojí to na jediné dvojici
+změn na školu (a rok 2024 byl první rok nového systému, rok 2025 přinesl v Praze nové kapacity), takže jde o **náznak, ne důkaz**.
+U osmiletých gymnázií a mimo Prahu se nic nad rámec šumu nevidí.
+
+## Školy s největším kolísáním v Praze
+
+Kandidáti na „cik-cak“ efekt – pražské školy, kde 1. priority šly jeden rok výrazně nahoru a druhý dolů (nebo naopak):
+
+```{r cikcak}
+zm %>% filter(kraj == KRAJ, sign(d1) != sign(d2)) %>% arrange(desc(pmin(abs(d1), abs(d2)))) %>% head(25) %>%
+  left_join(rada %>% filter(rezim == "od2024") %>% select(redizo, skupina_oboru, rok, prihlasky_p1) %>% pivot_wider(names_from = rok, values_from = prihlasky_p1, names_prefix = "p1_"),
+            by = c("redizo", "skupina_oboru")) %>%
+  left_join(skolobory %>% arrange(desc(rok)) %>% distinct(redizo, skola), by = "redizo") %>%
+  transmute(skola, skupina = skupina_oboru, p1_2024, p1_2025, p1_2026, zmena_24_25 = paste0(round(100 * (exp(d1) - 1)), " %"), zmena_25_26 = paste0(round(100 * (exp(d2) - 1)), " %")) %>%
+  knitr::kable()
+```
+
+# Demografie {#demografie}
+
+Velikost ročníku, ze kterého se uchazeči hlásí: 5. třída → osmiletá gymnázia, 9. třída → čtyřleté obory. Zdroj MŠMT (žáci ZŠ k 30. 9.);
+roky 2027+ jsou **projekce** posunem nižších ročníků z posledního školního roku 2025/26 (s průměrnou mírou přechodu mezi ročníky za poslední 3 roky).
+
+```{r demografie, fig.height=4.6}
+dem <- bind_rows(demografie %>% filter(kraj == KRAJ) %>% mutate(uzemi = "Praha"),
+                 demografie %>% filter(kraj == "CZ020") %>% mutate(uzemi = "Středočeský kraj"),
+                 demografie %>% group_by(rok, rocnik, zdroj) %>% summarise(zaci = sum(zaci), .groups = "drop") %>% mutate(uzemi = "Česko")) %>%
+  filter(rocnik != 7, !is.na(zaci)) %>% mutate(rocnik = paste0(rocnik, ". třída"), uzemi = factor(uzemi, c("Praha", "Středočeský kraj", "Česko")))
+ggplot(dem, aes(rok, zaci, colour = rocnik)) + geom_line(linewidth = 0.9) +
+  geom_point(aes(shape = zdroj), size = 2.2, fill = "white") + scale_shape_manual(values = c(skutecnost = 16, projekce = 21), labels = c(skutecnost = "skutečnost", projekce = "projekce")) +
+  geom_vline(xintercept = 2027, linetype = 2, colour = INK2) + facet_wrap(~uzemi, scales = "free_y") +
+  scale_colour_manual(values = c(`5. třída` = PAL[["modra"]], `9. třída` = PAL[["oranzova"]])) + scale_x_continuous(breaks = seq(2017, 2030, 2)) +
+  scale_y_continuous(labels = function(x) format(x, big.mark = " ")) + expand_limits(y = 0) +
+  labs(title = "Kolik dětí je v ročníku, ze kterého se jde na přijímačky", subtitle = "Žáci ZŠ v 5. a 9. třídě v roce přijímaček; svisle rok 2027", x = "rok přijímaček", y = "žáků", colour = NULL, shape = NULL)
+```
+
+```{r demografie-tab}
+dem %>% filter(rok %in% 2024:2028) %>% select(uzemi, rocnik, rok, zaci) %>% pivot_wider(names_from = rok, values_from = zaci) %>%
+  mutate(`2027 vs 2026` = paste0(ifelse(`2027` >= `2026`, "+", ""), round(100 * (`2027` / `2026` - 1), 1), " %")) %>% knitr::kable(format.args = list(big.mark = " "))
+```
+
+Kolik dětí z ročníku se o školu uchází (celá ČR – bydliště uchazečů v datech není, kraj známe jen u školy):
+
+```{r podil-rocniku}
+uchazeci %>% filter(kolo == 1) %>% distinct(id_uchazec, rok, test) %>% count(rok, test, name = "uchazecu") %>%
+  mutate(rocnik = c(`8` = 5L, `6` = 7L, `4` = 9L)[test]) %>%
+  left_join(demografie %>% group_by(rok, rocnik) %>% summarise(zaci = sum(zaci), .groups = "drop"), by = c("rok", "rocnik")) %>%
+  transmute(rok, skupina = recode(test, `8` = "osmiletá G (5. třída)", `6` = "šestiletá G (7. třída)", `4` = "čtyřleté obory (9. třída)"), uchazecu, zaci_v_rocniku = zaci,
+            podil = paste0(round(100 * uchazecu / zaci), " %")) %>% arrange(skupina, rok) %>% knitr::kable(format.args = list(big.mark = " "))
+```
+
+U čtyřletých oborů je uchazečů víc než žáků 9. tříd, protože se hlásí i žáci z kvart víceletých gymnázií, opakovaně se hlásící a uchazeči o nástavby a zkrácené studium.
+
+# Závěr a co dál {#zaver}
+
+**Co data umožňují**
+
+- Pro roky 2024–2026 máme úplný obraz: kapacity, přihlášky podle priorit, přijaté a jejich výsledky pro každou školu, obor a zaměření,
+  a k tomu individuální data, ze kterých jde odhadovat šance podle bodů. Kontrolní součty sedí přesně.
+- Pro roky 2017–2023 máme jen zájem (přihlášení k testu) a průměrnou úroveň uchazečů po školách – stačí to na dlouhou řadu poptávky, ne na hranice přijetí.
+- Demografii máme po krajích a ročnících včetně výhledu.
+
+**Co z prvního pohledu plyne**
+
+- Výběrovost škol (průměrný percentil přijatých) je mezi roky velmi stabilní; minimum přijatých kolísá víc a není to bodová hranice.
+- Počet 1. priorit na místo je lepší míra zájmu než počet přihlášek.
+- Plošný dvouletý cyklus se v datech 2017–2023 **nepotvrdil** – zájem o školu spíš přetrvával. V novém systému (2024–2026) je ale
+  u pražských čtyřletých gymnázií náznak střídání silnější, než by dal šum; tři roky jsou na závěr málo a je to hlavní otázka pro model.
+- Ročník, který půjde v roce 2027 na osmiletá gymnázia, je v Praze početnější než loňský; ročník pro čtyřleté obory je zhruba stejný (viz tabulka v kapitole Demografie).
+
+**Návrh pro `02` (modelování a projekce 2027)**
+
+1. Hierarchický model 1. priorit po školách: úroveň školy + společný trend + demografie + efekt loňského převisu (test cyklu s řádným ošetřením návratu k průměru).
+2. Model hranice: percentil posledního přijatého / průměr přijatých jako funkce zájmu a kapacity; predikční intervaly pro 2027.
+3. Šance uchazeče podle percentilu pro konkrétní školu (logistická křivka po školách se sdílením informace), ne jen průměr za typ.
+4. Až CERMAT zveřejní kapacity 2027 (po uzavření zadávání školami), stačí znovu spustit `01_download.R` po doplnění roku do `R/sources.R`.
+
+**Náměty pro prohlížeč (Shiny)**: tabulka škol s filtry (kraj, typ, zřizovatel), detail školy s vývojem zájmu a percentilů, „kalkulačka“ šance podle
+bodů/percentilu, převod bodů na percentil mezi roky.
