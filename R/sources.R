@@ -44,6 +44,10 @@ cermat_sources <- function() {
   rbind(legacy, so, uch)
 }
 
+# Hranice krajů pro mapu v aplikaci: Eurostat GISCO, NUTS 3 (kódy shodné s kódy krajů CZ0xx), měřítko 1:10 mil.
+GEO_URL <- "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_10M_2021_4326_LEVL_3.geojson"
+GEO_CESTA <- "geo/NUTS_RG_10M_2021_4326_LEVL_3.geojson"
+
 # Nestahuje se (není potřeba): položková data testů po úlohách,
 #   {CERMAT_BASE}/JPZ-polozkova-data/{ROK}/Polozkova_data/JPZ{ROK}_{CJL|MA}{4|6|8}_polozkova_data.xlsx (2017–2024)
 #   {CERMAT_BASE}/JPZ-polozkova-data/{ROK}/Polozkova_data/JPZ{ROK}_{C|M}{4|6|8}_polozkova_data.xlsx   (2025–2026)

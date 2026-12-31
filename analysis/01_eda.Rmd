@@ -98,7 +98,8 @@ Soubory také vznikly k různým datům.
 - **„Přijat na vyšší prioritu“ není neúspěch** – uchazeč na dané škole neskončil, protože ho vzala škola, kterou chtěl víc.
 - **Minimum přijatých není bodová hranice.** Školy mohou k JPZ přidat prospěch, školní zkoušku apod. (JPZ musí mít váhu aspoň 60 %,
   u sportovních gymnázií 40 %). Minimum v datech je nejnižší výsledek JPZ mezi přijatými, ne hranice, pod kterou se nikdo nedostal.
-- **Body nejsou mezi roky srovnatelné** (různá obtížnost testu), percentily ano. Skóre ČJ+MA je součet dvou procentních skórů (0–200).
+- **Body nejsou mezi roky srovnatelné** (různá obtížnost testu), percentily ano. Každý test je za 50 bodů, ČJ+MA dohromady 0–100
+  (CERMAT v datech uvádí procentní skór 0–200; zde je převeden na body, 1 bod = 2 %).
 - **Data uchazečů nemají zaměření.** Více zaměření stejného oboru na jedné škole v nich nejde rozlišit.
 - **Zlom 2024.** Do roku 2023 měl uchazeč 2 přihlášky bez priorit a starší data obsahují jen výsledky testů. Počty přihlášek před a po
   roce 2024 nejsou přímo srovnatelné. V roce 2021 (covid) se JPZ konala jen někde – Praha v datech 2021 úplně chybí.
@@ -139,9 +140,9 @@ uu %>% group_by(rok, test = recode(test, `8` = "osmileté G (5. třída)", `6` =
 ```{r rozdeleni, fig.height=4.5}
 u1 <- uchazeci %>% filter(kolo == 1, !is.na(cjma)) %>% distinct(id_uchazec, rok, test, cjma, cj, ma)
 u1 %>% mutate(test = recode(test, `8` = "Osmiletá G", `6` = "Šestiletá G", `4` = "Čtyřleté obory"), rok = factor(rok)) %>%
-  ggplot(aes(cjma, colour = rok)) + geom_freqpoly(aes(y = after_stat(density)), binwidth = 8, linewidth = 0.8) +
+  ggplot(aes(cjma, colour = rok)) + geom_freqpoly(aes(y = after_stat(density)), binwidth = 4, linewidth = 0.8) +
   facet_wrap(~test) + scale_colour_manual(values = PAL_ROK) +
-  labs(title = "Testy 2025 byly těžší než 2024, rok 2026 je mezi nimi", subtitle = "Rozdělení součtu ČJ + MA (0–200), 1. kolo",
+  labs(title = "Testy 2025 byly těžší než 2024, rok 2026 je mezi nimi", subtitle = "Rozdělení součtu bodů ČJ + MA (0–100), 1. kolo",
        x = "body ČJ + MA", y = "hustota", colour = "Rok")
 ```
 
@@ -163,7 +164,7 @@ Jeden řádek = škola × obor × zaměření v 1. kole. Filtrovat lze v záhlav
 prehled %>% filter(kolo == 1) %>%
   transmute(rok, kraj = factor(kraj_nazev), typ = factor(typ_skoly), skupina = factor(skupina_oboru), skola, obor = obor_nazev, zamereni,
             zrizovatel = factor(zrizovatel_nazev), kapacita, prihlasky, p1 = prihlasky_p1, prijati,
-            p1_na_misto = round(p1_na_misto, 2), min_body = skor_min_prijati, prumer_body = round(skor_prumer_prijati),
+            p1_na_misto = round(p1_na_misto, 2), min_body = body_min_prijati, prumer_body = round(body_prumer_prijati, 1),
             min_pct = round(percentil_min_prijati), prumer_pct = round(percentil_prumer_prijati)) %>%
   arrange(desc(rok), desc(prumer_pct)) %>% dt()
 ```
@@ -262,6 +263,48 @@ su %>% mutate(pasmo = pmin(floor(percentil_cjma / 10) * 10, 90) + 5) %>% group_b
   ggplot(aes(pasmo, sance, colour = factor(rok))) + geom_line(linewidth = 0.8) + geom_point(size = 1.5) + facet_wrap(~typ) +
   scale_colour_manual(values = PAL_ROK) + scale_y_continuous(labels = function(x) paste0(round(100 * x), " %"), limits = c(0, 1)) +
   labs(title = "Šance uchazeče dostat se na některé pražské gymnázium", subtitle = "Podle percentilu ČJ+MA, 1. kolo", x = "percentil uchazeče", y = "přijato na daný typ", colour = "Rok")
+```
+
+# Kritéria škol nad rámec jednotné zkoušky {#kriteria}
+
+Zdroj: dokumenty s kritérii, které školy nahrály do portálu DiPSy pro přijímací řízení `r max(load_data("kriteria")$rok)` (Praha, 1. kolo, denní studium:
+gymnázia a technické obory). Dokumenty se stahují automaticky, ale jejich obsah je volný text, takže tabulka vznikla **přepisem pomocí jazykového modelu
+a není plošně ručně ověřena** (sloupec `jistota`; namátková kontrola proti originálům seděla). Před podáním přihlášky vždy ověřte v originále – a pro rok 2027
+v nových kritériích, která školy zveřejňují do konce ledna.
+
+```{r kriteria-prehled}
+krit <- load_data("kriteria") %>% left_join(skolobory %>% filter(kolo == 1) %>% select(rok, id_sof, typ_skoly, technicky, kapacita), by = c("rok", "id_sof")) %>%
+  mutate(skup = ifelse(technicky, "Technické obory", ifelse(typ_skoly == "GY8", "Osmiletá G", "Čtyřletá G")),
+         body_za_souteze = (!is.na(souteze_max_body) & souteze_max_body > 0) | (is.na(souteze_max_body) & !is.na(souteze_popis)))
+krit %>% group_by(skup) %>%
+  summarise(oboru = n(), `jen JPZ` = sum(jpz_vaha_pct >= 99.5, na.rm = TRUE), `školní zkouška` = sum(skolni_zkouska, na.rm = TRUE),
+            `body za prospěch` = sum(prospech_max_body > 0, na.rm = TRUE), `body za soutěže` = sum(body_za_souteze),
+            `jiná bodovaná kritéria` = sum(jine_max_body > 0, na.rm = TRUE), `medián váhy JPZ (%)` = round(median(jpz_vaha_pct, na.rm = TRUE)), .groups = "drop") %>%
+  knitr::kable(caption = "Kolik oborů používá které kritérium")
+```
+
+```{r kriteria-vaha, fig.height=3.8}
+krit %>% filter(!is.na(jpz_vaha_pct)) %>%
+  ggplot(aes(jpz_vaha_pct)) + geom_histogram(binwidth = 5, boundary = 0, fill = PAL[["modra"]], colour = "white") + facet_wrap(~skup) +
+  labs(title = "Jakou váhu má jednotná zkouška", subtitle = "Podíl JPZ na celkovém hodnocení; počet oborů", x = "váha JPZ (%)", y = "oborů")
+```
+
+Školy, které dávají body za olympiády a soutěže (body jsou ve škále dané školy, viz `max` = maximum celkem):
+
+```{r kriteria-souteze}
+krit %>% filter(body_za_souteze) %>%
+  transmute(skupina = factor(skup), skola, zamereni, max = max_body_celkem, `souteze max` = souteze_max_body,
+            `podil (%)` = round(100 * souteze_podil, 1), `co se boduje` = souteze_popis, jistota = factor(jistota)) %>%
+  arrange(skupina, desc(`podil (%)`)) %>% dt()
+```
+
+Úplná tabulka kritérií:
+
+```{r kriteria-tab}
+krit %>% transmute(skupina = factor(skup), skola, kkov, zamereni, max = max_body_celkem, `JPZ max` = jpz_max_body, `JPZ ČJ` = jpz_cj_max, `JPZ MA` = jpz_ma_max,
+                   `váha JPZ (%)` = jpz_vaha_pct, `školní zk.` = skolni_zkouska_max_body, `školní zkouška` = skolni_zkouska_popis,
+                   `prospěch` = prospech_max_body, `prospěch – jak` = prospech_popis, `soutěže` = souteze_max_body, `soutěže – jak` = souteze_popis,
+                   `jiné` = jine_max_body, `jiné – co` = jine_popis, `minimální hranice` = min_hranice, poznamka, jistota = factor(jistota)) %>% dt()
 ```
 
 # Jak se uchazeči rozhodují {#chovani}

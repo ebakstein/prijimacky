@@ -14,6 +14,8 @@ suppressPackageStartupMessages({ library(dplyr); library(tidyr) })
 
 #' Školy × obory × zaměření v novém systému (2024+).
 #' @param typ "vysledky" (vše: kapacita, přihlášky, přijatí, JPZ), "prihlasky" nebo "kapacity" (podmnožiny sloupců).
+#' Výsledky testů: CERMAT uvádí procentní skór (0-100 % za předmět, 0-200 za ČJ+MA); zde se převádí na
+#' skutečné body testu (`*_body_*`: 0-50 za předmět, 0-100 za ČJ+MA; 1 bod = 2 %).
 #' @return tibble, 1 řádek = škola (IZO) × obor × zaměření × forma; klíč `id_sof` (unikátní v rámci roku a kola).
 read_skolobory <- function(rok, kolo = 1, typ = c("vysledky", "prihlasky", "kapacity")) {
   typ <- match.arg(typ)
@@ -25,6 +27,7 @@ read_skolobory <- function(rok, kolo = 1, typ = c("vysledky", "prihlasky", "kapa
            "zkracene_studium", "jazyk_studia")
   x <- x %>%
     mutate(across(-any_of(txt), .num)) %>%
+    mutate(across(matches("_body_"), ~.x / 2)) %>%
     mutate(across(any_of(c("rok", "kolo", "rocnik", "zrizovatel", "povinnost_jpz", "delka_studia", "kapacita")), as.integer),
            across(matches("^(prihlasky|prijati|nepr_)|_konali"), as.integer),
            maturitni = maturitni_status == "maturitní",
@@ -39,14 +42,14 @@ read_skolobory <- function(rok, kolo = 1, typ = c("vysledky", "prihlasky", "kapa
 #' @param format "long": 1 řádek = uchazeč × přihláška (priorita); "wide": 1 řádek = uchazeč, jak je ve zdroji.
 #' @return tibble. `id_uchazec` je umělé ID (rok-kolo-pořadí řádku), mezi koly ani roky nelze uchazeče propojit.
 #'   `vysledek`: "prijat", "vyssi_priorita" (přijat na vyšší prioritě - není neúspěch), "kapacita",
-#'   "podminky", "vzdal_se". Skóre je % skór lepšího pokusu: `cj`, `ma` 0-100, `cjma` 0-200.
+#'   "podminky", "vzdal_se". Body lepšího pokusu (převedeno z % skóru, 1 bod = 2 %): `cj`, `ma` 0-50, `cjma` 0-100.
 read_uchazeci <- function(rok, kolo = 1, format = c("long", "wide")) {
   format <- match.arg(format)
   x <- readxl::read_excel(.raw_path("uchazeci", rok, kolo, "uchazeci"), sheet = 1, col_types = "text")
   x <- x %>%
     mutate(id_uchazec = sprintf("%d-%d-%06d", as.integer(rok), as.integer(kolo), row_number()),
            rok = as.integer(rok), kolo = as.integer(kolo),
-           cjma = .num(c_m_procentni_skor), cj = .num(c_procentni_skor), ma = .num(m_procentni_skor)) %>%
+           cjma = .num(c_m_procentni_skor) / 2, cj = .num(c_procentni_skor) / 2, ma = .num(m_procentni_skor) / 2) %>%
     select(-c_m_procentni_skor, -c_procentni_skor, -m_procentni_skor)
   if (!"rocnik" %in% names(x)) x$rocnik <- NA_character_
   x$rocnik <- as.integer(x$rocnik)

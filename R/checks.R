@@ -40,7 +40,7 @@ check_zaklad <- function(skolobory, uchazeci) {
     r("skolobory: součet priorit = přihlášky celkem",
       with(skolobory, all(prihlasky_p1 + prihlasky_p2 + prihlasky_p3 + prihlasky_p4 + prihlasky_p5 == prihlasky, na.rm = TRUE))),
     r("skolobory: přijatí <= přihlášky", all(skolobory$prijati <= skolobory$prihlasky, na.rm = TRUE)),
-    r("uchazeci: ČJ a MA v 0-100", all(u1$cj >= 0 & u1$cj <= 100, na.rm = TRUE) && all(u1$ma >= 0 & u1$ma <= 100, na.rm = TRUE)),
+    r("uchazeci: ČJ a MA v 0-50 bodech", all(u1$cj >= 0 & u1$cj <= 50, na.rm = TRUE) && all(u1$ma >= 0 & u1$ma <= 50, na.rm = TRUE)),
     r("uchazeci: ČJ+MA = ČJ + MA", mean(u1$cjma == u1$cj + u1$ma, na.rm = TRUE) > 0.999, mean(u1$cjma == u1$cj + u1$ma, na.rm = TRUE)),
     r("uchazeci: nejvýše 5 přihlášek", max(uchazeci$n_prihlasek) <= 5, max(uchazeci$n_prihlasek)),
     r("uchazeci: nejvýše 1 přijetí na uchazeče (podíl)",

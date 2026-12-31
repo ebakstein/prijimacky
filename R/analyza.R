@@ -12,7 +12,7 @@ prehled_skol <- function(skolobory) {
     p1_na_misto = ifelse(kapacita > 0, prihlasky_p1 / kapacita, NA_real_),
     podil_p1_prijati = ifelse(prijati > 0, prijati_p1 / prijati, NA_real_),
     naplnenost = ifelse(kapacita > 0, prijati / kapacita, NA_real_),
-    skor_min_prijati = cjma_skor_min_prijati, skor_prumer_prijati = cjma_skor_prumer_prijati,
+    body_min_prijati = cjma_body_min_prijati, body_prumer_prijati = cjma_body_prumer_prijati,
     percentil_min_prijati = cjma_percentil_min_prijati, percentil_prumer_prijati = cjma_percentil_prumer_prijati,
     percentil_prumer_vsichni = cjma_percentil_prumer, nepr_kapacita, nepr_podminky, nepr_vyssi_priorita)
 }
@@ -71,13 +71,16 @@ test_stridani <- function(rada, min_let = 5, min_prihlasek = 30, n_perm = 500, s
 prehled_oboru <- function(skolobory) {
   skolobory %>% filter(forma_vzdelavani == "den", !zkracene_studium) %>%
     group_by(rok, kolo, redizo, kkov, kraj, kraj_nazev, typ_skoly, skupina_oboru, obor_nazev, technicky) %>%
-    summarise(skola = first(skola), zrizovatel_nazev = first(zrizovatel_nazev), n_zamereni = n(),
+    summarise(skola = first(skola), nazev_skoly = first(nazev_skoly), obec = first(obec), okres_nazev = first(okres_nazev),
+              zrizovatel_nazev = first(zrizovatel_nazev), n_zamereni = n(),
+              body_prumer_prijati = weighted.mean(cjma_body_prumer_prijati, coalesce(cjma_konali_prijati, 0L), na.rm = TRUE),
+              percentil_prumer_vsichni = weighted.mean(cjma_percentil_prumer, coalesce(cjma_konali, 0L), na.rm = TRUE),
               kapacita = sum(kapacita, na.rm = TRUE), prihlasky = sum(prihlasky, na.rm = TRUE),
               prihlasky_p1 = sum(prihlasky_p1, na.rm = TRUE), prijati = sum(prijati, na.rm = TRUE),
               percentil_prumer_prijati = weighted.mean(cjma_percentil_prumer_prijati, coalesce(cjma_konali_prijati, 0L), na.rm = TRUE),
               percentil_min_prijati = suppressWarnings(min(cjma_percentil_min_prijati, na.rm = TRUE)),
-              skor_min_prijati = suppressWarnings(min(cjma_skor_min_prijati, na.rm = TRUE)), .groups = "drop") %>%
-    mutate(across(c(percentil_prumer_prijati, percentil_min_prijati, skor_min_prijati), ~ifelse(is.finite(.x), .x, NA_real_)),
+              body_min_prijati = suppressWarnings(min(cjma_body_min_prijati, na.rm = TRUE)), .groups = "drop") %>%
+    mutate(across(c(percentil_prumer_prijati, percentil_min_prijati, body_min_prijati, body_prumer_prijati, percentil_prumer_vsichni), ~ifelse(is.finite(.x), .x, NA_real_)),
            p1_na_misto = ifelse(kapacita > 0, prihlasky_p1 / kapacita, NA_real_),
            previs = ifelse(kapacita > 0, prihlasky / kapacita, NA_real_))
 }

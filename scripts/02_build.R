@@ -21,6 +21,10 @@ save(skolobory, "skolobory"); save(uchazeci, "uchazeci"); save(obory, "obory"); 
 save(build_skoly(skolobory, legacy), "skoly"); save(build_rada_poptavky(skolobory, legacy), "rada_poptavky")
 save(build_demografie(msmt, czso), "demografie"); save(msmt, "msmt_rocniky"); save(czso, "obyvatelstvo_vek")
 
+# Kritéria škol: ručně udržované soubory code/data_manual/kriteria_{rok}.csv
+kf <- list.files("data_manual", pattern = "^kriteria_[0-9]{4}\\.csv$", full.names = TRUE)
+if (length(kf)) save(read_kriteria(kf), "kriteria")
+
 cat("\nKontrolni soucty (Praha, 1. kolo) proti zadani:\n"); ks <- check_kontrolni_soucty(skolobory); print(as.data.frame(ks))
 cat("\nUchazeci vs. skolobory:\n"); print(as.data.frame(check_uchazeci_vs_skolobory(uchazeci, skolobory)))
 cat("\nZakladni validace:\n"); zk <- check_zaklad(skolobory, uchazeci); print(zk, right = FALSE)

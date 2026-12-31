@@ -1,12 +1,12 @@
 # Sjednocení názvů sloupců a číselníky.
 
 #' Název sloupce CERMAT -> snake_case bez diakritiky.
-#' "ČJ+MA - % SKÓR - PRŮMĚR (PŘIJATI)" -> "cjma_skor_prumer_prijati"
+#' "ČJ+MA - % SKÓR - PRŮMĚR (PŘIJATI)" -> "cjma_body_prumer_prijati"
 clean_names_cermat <- function(x) {
   x <- gsub("^IS_SO$", "ID_SO", x)                         # překlep v souborech kapacity/prihlasky 2024-2025
   x <- sub("INDEX POPTÁVKY.*", "index_poptavky", x)
   x <- gsub("ČJ\\+MA", "cjma", x)
-  x <- gsub("% SKÓR", "skor", x)
+  x <- gsub("% SKÓR", "body", x)                        # % skór se při čtení převádí na body (viz read_skolobory)
   x <- sub("^(PŘIHLÁŠKY|PŘIJATÍ) - PRIORITA ([1-5])$", "\\1_p\\2", x)
   x <- sub("^NEPŘIJATI - PŘIJAT NA VYŠŠÍ PRIORITU$", "nepr_vyssi_priorita", x)
   x <- sub("^NEPŘIJATI - NEDOSTATEČNÁ KAPACITA$", "nepr_kapacita", x)

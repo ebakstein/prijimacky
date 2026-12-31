@@ -6,6 +6,7 @@ TABULKY <- c(
   legacy = "Výsledky JPZ 2017-2023: škola × skupina oborů (přihlášení, konali, průměrný percentil)",
   skoly = "Číselník škol (REDIZO) napříč roky",
   rada_poptavky = "Řada 2017-2026: přihlášky po škole × skupině oborů (se zlomem 2024)",
+  kriteria = "Kritéria přijímacího řízení škol (ruční přepis dokumentů z DiPSy): váha JPZ, školní zkouška, prospěch, soutěže",
   demografie = "Velikost ročníku ZŠ (5., 7., 9.) podle kraje a roku přijímaček 2017-2030, vč. projekce",
   msmt_rocniky = "MŠMT: žáci ZŠ podle ročníků, krajů a školních roků",
   obyvatelstvo_vek = "ČSÚ: obyvatelé krajů podle jednotek věku k 31. 12.")
