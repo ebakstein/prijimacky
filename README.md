@@ -134,6 +134,33 @@ dlouhá řada 2017–2026, kritéria, zaměření), **Moje šance** (zadané bod
   prohlížeče (`localStorage`, klíč `moje_skoly`), ne na serveru – je tedy vázaný na prohlížeč a zařízení.
 - Mapa krajů: Eurostat GISCO (NUTS 3), čte se bez balíčku `sf`.
 
+### Statická verze pro web (shinylive)
+
+Aplikaci lze vyexportovat jako statický web, ve kterém R běží přímo v prohlížeči (webR), takže
+není potřeba žádný server:
+
+```bash
+Rscript scripts/04_shinylive.R                      # vytvoří site/ (není v gitu), ~95 MB
+Rscript -e 'httpuv::runStaticServer("site")'        # lokální náhled
+```
+
+Skript složí soběstačnou aplikaci (`app.R`, potřebné `R/*.R` a `data/app/*.rds` vedle sebe) a
+zavolá `shinylive::export()`. Návštěvník si při první návštěvě stáhne asi 70 MB (z toho ~43 MB
+samotné R, ~23 MB balíčky, ~4 MB aplikace s daty), start trvá kolem 20 s; další návštěvy jdou
+z mezipaměti prohlížeče. Aplikace proto záměrně nepoužívá `tidyr` ani `stringi` (dalších ~17 MB).
+
+Zveřejnění na GitHub Pages (větev `gh-pages`, bez historie, aby repozitář nerostl):
+
+```bash
+cd site
+git init -b gh-pages && git add -A && git commit -m "web"
+git push -f https://github.com/ebakstein/prijimacky.git gh-pages
+rm -rf .git
+```
+
+V nastavení repozitáře pak Settings → Pages → Source „Deploy from a branch“, větev `gh-pages`,
+složka `/ (root)`.
+
 ## Kontroly
 
 `02_build.R` ověřuje kontrolní součty pražských gymnázií v 1. kole (školy / místa / přihlášky / přijatí) – sedí pro všech šest kombinací roku a typu –

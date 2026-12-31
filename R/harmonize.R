@@ -15,7 +15,7 @@ clean_names_cermat <- function(x) {
   x <- sub("^SKUPINA OBORŮ \\(16\\)$", "skupina_oboru", x)
   x <- sub("^PŘIHLÁŠKY CELKEM$", "prihlasky", x)
   x <- sub("^KONALI$", "konali", x)
-  x <- stringi::stri_trans_general(x, "Latin-ASCII")
+  x <- chartr("ÁÄČĎÉĚÍŇÓÖŘŠŤÚŮÜÝŽáäčďéěíňóöřšťúůüýž", "AACDEEINOORSTUUUYZaacdeeinoorstuuuyz", x)   # bez diakritiky; základní R, aby aplikace nepotřebovala stringi
   x <- tolower(x)
   x <- gsub("[^a-z0-9]+", "_", x)
   gsub("^_|_$", "", x)

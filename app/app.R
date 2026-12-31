@@ -1,13 +1,14 @@
 # Prohlížeč přijímaček na střední školy.
 # Spuštění z adresáře code/:  Rscript -e 'shiny::runApp("app", launch.browser = TRUE)'
 # Data: data/app/*.rds (připraví scripts/03_app_data.R).
-suppressPackageStartupMessages({ library(shiny); library(bslib); library(dplyr); library(tidyr); library(ggplot2); library(DT) })
+suppressPackageStartupMessages({ library(shiny); library(bslib); library(dplyr); library(ggplot2); library(DT) })
 
 koren <- normalizePath(file.path(getwd(), ".."))
 if (!file.exists(file.path(koren, "R", "sources.R"))) koren <- getwd()
 options(prijimacky.code_dir = koren)
 for (f in file.path(koren, "R", c("sources.R", "harmonize.R", "plot.R", "geo.R"))) source(f, local = TRUE)
-A <- function(n) readRDS(data_dir("app", paste0(n, ".rds")))
+# data: přibalená v adresáři aplikace (export pro shinylive), jinak z data/app projektu
+A <- function(n) { f <- file.path("data", paste0(n, ".rds")); readRDS(if (file.exists(f)) f else data_dir("app", paste0(n, ".rds"))) }
 obory <- A("obory"); zamereni <- A("zamereni"); kriteria <- A("kriteria"); rozdeleni <- A("rozdeleni"); sance <- A("sance")
 prevod <- A("prevod"); rada <- A("rada"); demografie <- A("demografie"); geo <- A("geo"); meta <- A("meta")
 theme_set(theme_pz(15))
@@ -58,6 +59,14 @@ ano <- function(x) ifelse(is.na(x), "?", ifelse(x, "ano", "ne"))
 filtr_typ <- function(d, typy) { if (!length(typy)) return(d[0, ])
   d %>% filter(skupina_oboru %in% typy | ("TECH" %in% typy & technicky)) }
 filtr_kraj <- function(d, kraje) if (length(kraje)) d %>% filter(kraj %in% kraje) else d
+# Náhrada tidyr::pivot_* (tidyr s sebou do shinylive táhne stringi, ~15 MB ke stažení navíc).
+# na_dlouho: sloupce kromě `rok` do dvojic name/value; na_siroko: z hodnot `rok` udělá sloupce.
+na_dlouho <- function(d) do.call(rbind, lapply(setdiff(names(d), "rok"), function(k) data.frame(rok = d$rok, name = k, value = d[[k]])))
+na_siroko <- function(d, hodnota) {
+  d <- as.data.frame(d); ids <- setdiff(names(d), c("rok", hodnota)); k <- do.call(paste, c(d[ids], sep = "\r"))
+  out <- d[!duplicated(k), ids, drop = FALSE]
+  for (r in unique(d$rok)) out[[as.character(r)]] <- d[[hodnota]][d$rok == r][match(k[!duplicated(k)], k[d$rok == r])]
+  rownames(out) <- NULL; out }
 na_percentil <- function(body, rok, test) { p <- prevod[prevod$rok == rok & prevod$test == test, ]
   if (!nrow(p)) return(NA_real_); stats::approx(p$body, p$percentil, xout = body, rule = 2)$y }
 na_body <- function(pct, rok, test) { p <- prevod[prevod$rok == rok & prevod$test == test, ]; p <- p[!duplicated(p$percentil), ]
@@ -65,13 +74,15 @@ na_body <- function(pct, rok, test) { p <- prevod[prevod$rok == rok & prevod$tes
 
 ui <- page_navbar(
   title = "Přijímačky na střední školy", id = "nav", theme = bs_theme(version = 5, bootswatch = "flatly"), fillable = FALSE,
-  header = tags$head(tags$script(HTML(JS_OBLIBENE)), tags$style(HTML("
+  header = tagList(tags$head(tags$script(HTML(JS_OBLIBENE)), tags$style(HTML("
     a.hvezda { text-decoration: none; font-size: 1.35em; color: #9aa5b1; padding: 0 4px; } a.hvezda.je, a.hvezda:hover { color: #f59e0b; }
     table.dataTable tbody tr.moje > td { background-color: #fff4dc !important; box-shadow: none !important; }
     table.dataTable thead th { cursor: pointer; }
     table.dataTable thead > tr > th.sorting:before, table.dataTable thead > tr > th.sorting:after { opacity: .45 !important; }
     table.dataTable thead > tr > th.sorting_asc:before, table.dataTable thead > tr > th.sorting_desc:after { opacity: 1 !important; color: #257de0; }
     .selectize-control.plugin-remove_button .item .remove { font-size: 1.15em; font-weight: bold; padding: 0 7px; }"))),
+    # knihovna DataTables se načte hned se stránkou; jinak ji první tabulka (hlavně ve shinylive) nemusí stihnout
+    div(style = "display: none;", datatable(data.frame(x = 1), style = "bootstrap5"))),
   sidebar = sidebar(width = 310, title = "Výběr", open = list(desktop = "open", mobile = "always-above"),
     div(strong("Kraj"), span(class = "text-muted small", " – klikněte do mapy nebo vyberte; nic = celá ČR")),
     plotOutput("mapa", height = 150, click = "mapa_click"),
@@ -196,6 +207,8 @@ server <- function(input, output, session) {
   observeEvent(input$moje_smazat, { obl(character(0)); obl_verze(obl_verze() + 1) })
   observe({ req(nacteno()); session$sendCustomMessage("obl_uloz", as.list(obl())) })
   obl_tab <- reactive({ obl_verze(); isolate(obl()) })
+  # při přepnutí záložky tabulky převezmou hvězdičky naklikané jinde (jen pokud se seznam změnil)
+  observeEvent(input$nav, if (!setequal(obl_tab(), obl())) obl_verze(obl_verze() + 1))
 
   # ---- mapa a výběr krajů ----
   output$mapa <- renderPlot({
@@ -258,7 +271,7 @@ server <- function(input, output, session) {
   # ---- detail ----
   observeEvent(input$skola, { req(input$skola)
     o <- obory %>% filter(skid == input$skola) %>% arrange(desc(rok)) %>% distinct(kkov, .keep_all = TRUE) %>% arrange(desc(kapacita))
-    ch <- setNames(o$kkov, paste0(o$kkov, " ", o$obor_nazev, " (", o$typ_skoly_nazev %||% o$typ_skoly, ")"))
+    ch <- setNames(o$kkov, paste0(o$kkov, " ", o$obor_nazev, " (", o$typ_skoly, ")"))
     updateSelectInput(session, "obor", choices = ch, selected = if (!is.null(cil$kkov) && cil$kkov %in% o$kkov) cil$kkov else o$kkov[1]); cil$kkov <- NULL })
   klic <- reactive({ req(input$skola, input$obor); paste(input$skola, input$obor) })
   d_obor <- reactive(obory %>% filter(klic == klic()) %>% arrange(rok))
@@ -278,14 +291,14 @@ server <- function(input, output, session) {
   })
   output$d_body <- renderPlot({
     d <- d_obor(); j <- input$d_jednotka; validate(need(any(!is.na(d[[paste0(j, "_prumer_prijati")]])), "Výsledky testů nejsou k dispozici."))
-    l <- d %>% transmute(rok, `průměr přijatých` = .data[[paste0(j, "_prumer_prijati")]], `minimum přijatých` = .data[[paste0(j, "_min_prijati")]]) %>% pivot_longer(-rok)
+    l <- d %>% transmute(rok, `průměr přijatých` = .data[[paste0(j, "_prumer_prijati")]], `minimum přijatých` = .data[[paste0(j, "_min_prijati")]]) %>% na_dlouho()
     ggplot(l, aes(rok, value, colour = name)) + geom_line(linewidth = 1, na.rm = TRUE) + geom_point(size = 3, na.rm = TRUE) +
       geom_text(aes(label = cz(value, if (j == "body") 1 else 0), vjust = ifelse(name == "průměr přijatých", -1, 1.9)), size = 4, colour = INK, na.rm = TRUE) +
       scale_colour_manual(values = c(`průměr přijatých` = "#257de0", `minimum přijatých` = "#f47230")) + scale_x_continuous(breaks = ROKY, limits = range(ROKY) + c(-0.3, 0.3)) +
       scale_y_continuous(limits = c(0, 105)) + labs(x = NULL, y = if (j == "body") "body ČJ + MA" else "percentil", colour = NULL)
   })
   output$d_zajem <- renderPlot({
-    d <- d_obor(); l <- d %>% transmute(rok, `přihlášky celkem` = prihlasky, `1. priority` = prihlasky_p1, `přijatí` = prijati) %>% pivot_longer(-rok)
+    d <- d_obor(); l <- d %>% transmute(rok, `přihlášky celkem` = prihlasky, `1. priority` = prihlasky_p1, `přijatí` = prijati) %>% na_dlouho()
     ggplot(d, aes(rok)) + geom_col(aes(y = kapacita, fill = "kapacita"), width = 0.5) + geom_line(data = l, aes(y = value, colour = name), linewidth = 1) +
       geom_point(data = l, aes(y = value, colour = name), size = 3) + geom_text(data = l %>% filter(name != "přijatí"), aes(y = value, label = value), vjust = -1, size = 4, colour = INK) +
       scale_fill_manual(values = c(kapacita = "#d9e2ec")) + scale_colour_manual(values = c(`přihlášky celkem` = "#f47230", `1. priority` = "#257de0", `přijatí` = "#008a17")) +
@@ -355,7 +368,7 @@ server <- function(input, output, session) {
   output$sance_prevod <- renderUI({
     b <- moje(); t <- c(`8` = "osmiletá G", `6` = "šestiletá G", `4` = "čtyřleté obory")
     tb <- expand.grid(rok = ROKY, test = names(t), stringsAsFactors = FALSE); tb$p <- mapply(na_percentil, b, tb$rok, tb$test)
-    w <- tb %>% mutate(test = t[test], p = paste0(cz(p), ".")) %>% pivot_wider(names_from = rok, values_from = p)
+    w <- tb %>% mutate(test = t[test], p = paste0(cz(p), ".")) %>% na_siroko("p")
     div(class = "small", strong(paste0(cz(b), " bodů odpovídá percentilu:")),
         tags$table(class = "table table-sm mb-0", tags$tr(tags$th("test"), lapply(ROKY, tags$th)), lapply(seq_len(nrow(w)), function(i) tags$tr(tags$td(w$test[i]), lapply(as.character(ROKY), function(r) tags$td(w[[r]][i]))))))
   })
@@ -384,8 +397,10 @@ server <- function(input, output, session) {
                                                 ifelse(ruzne_vahy_cj_ma, "; různé váhy ČJ a MA", "")))) %>%
       arrange(desc(coalesce(sance2, sance)), desc(percentil_prumer_prijati))
   }
+  # oblíbené školy nahoře, uvnitř obou skupin podle šance (order() je stabilní)
+  sance_razena <- reactive({ d <- sance_data(); d[order(!(d$klic %in% obl_tab())), , drop = FALSE] })
   output$sance_tab <- renderDT({
-    d <- sance_data(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádné školy."))
+    d <- sance_razena(); validate(need(nrow(d) > 0, "Pro tento výběr nejsou žádné školy."))
     t <- d %>% transmute(` ` = hvezda(klic, klic %in% obl_tab()), Škola = skola, Obor = paste(kkov, obor_nazev), `Šance jen z testu (%)` = round(100 * sance), `Šance s bonusy (%)` = round(100 * sance2),
                          `Vaše bonusy a nároky školy` = bonus, Poznámka = pozn, `Váš percentil` = round(pct),
                          `Prům. percentil přijatých` = round(percentil_prumer_prijati), `Min. percentil přijatých` = round(percentil_min_prijati),
@@ -393,7 +408,7 @@ server <- function(input, output, session) {
     datatable(t, rownames = FALSE, escape = -1, selection = "single", options = list(pageLength = 50, scrollX = TRUE, language = DT_CZ, rowCallback = DT_MOJE, order = list())) %>%
       formatStyle(c("Šance jen z testu (%)", "Šance s bonusy (%)"), background = styleColorBar(c(0, 100), "#9dc8f7"), backgroundSize = "98% 70%", backgroundRepeat = "no-repeat", backgroundPosition = "center", fontWeight = "bold")
   })
-  observeEvent(input$sance_tab_rows_selected, otevri(sance_data()$klic[input$sance_tab_rows_selected]))
+  observeEvent(input$sance_tab_rows_selected, otevri(sance_razena()$klic[input$sance_tab_rows_selected]))
 
   # ---- záložka Moje školy ----
   moje_data <- reactive({ req(length(obl()) > 0)
@@ -431,7 +446,7 @@ server <- function(input, output, session) {
   output$dem_tab <- renderDT({
     w <- dem() %>% group_by(rocnik) %>% arrange(rok, .by_group = TRUE) %>% mutate(zmena = 100 * (zaci / lag(zaci) - 1)) %>% ungroup() %>% filter(rok >= ROK - 2, rok <= ROK + 3) %>%
       transmute(Ročník = paste0(rocnik, ". třída"), rok = paste0(rok, ifelse(zdroj == "projekce", " (proj.)", "")), h = paste0(cz(zaci), ifelse(is.na(zmena), "", sprintf(" (%+.1f %%)", zmena)))) %>%
-      pivot_wider(names_from = rok, values_from = h)
+      na_siroko("h")
     datatable(w, rownames = FALSE, selection = "none", options = list(dom = "t", ordering = FALSE))
   })
 }
